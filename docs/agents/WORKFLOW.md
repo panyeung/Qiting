@@ -1,12 +1,17 @@
-# Qiting 自主 Bug 修复（批准决策 v1）
-仓库：panyeung/Qiting（Public，待创建）。源码基线：v3.3，TypeScript / Three.js / Rapier / Playwright Core，沿用已有脚本。
+# Qiting QA 与 Agent 工作流
+**流程单源：[AGENT-WORKFLOW.md](../AGENT-WORKFLOW.md)。** 实际监控行为以 owner 侧 `~/.hermes/issue-monitor/config.json` 为准；本页仅补充 QA 及安全要求，不另定义派工或合并机制。
+
 ## 调度
-提交 main / PR -> CI；每 6 小时 UTC :23 -> patrol；Codex 深度 QA 动态 6/12/24 小时（开发初期/稳定开发/稳定运行），高危优先，额度不足暂停 AI，CI 继续。实际调度需在可用的 Codex automation 中配置；不调用独立付费 API 作为默认方式。
-现有 Hermes 监控配置不重复搭建，仅加入本仓库。必须确认其过滤标签及维护者授权、锁机制、失败计数、重启恢复。无任务轮询不调用模型。OpenCode Go 采用已配置的低成本模型，不更改全局模型配置。
+提交 main / PR → CI；每 6 小时 UTC :23 → patrol（配置存在不等于已执行）。Codex 深度 QA 可按需设为 6/12/24 小时（开发初期/稳定开发/稳定运行），高危优先，额度不足暂停 AI，CI 继续。实际调度及执行能力需验证，不调用独立付费 API 作为默认方式。
+复用现有 Hermes/Manager issue-monitor：`for:agent`、`dispatched:codex`（监控自动管理）、`issue-text` worker、看板 `qiting`；核对维护者授权、锁与重启恢复。不得修改其他仓库或全局模型配置。
+
 ## Issue 状态
-qa:triage -> for:hermes + confirmed -> in-progress -> review -> approved -> deployed -> verified -> close。失败 -> retry -> blocked/escalate:codex。标签应由授权角色设置；外部用户创建的 Issue 不能直接启动代理。
-一级类型: bug / visual-bug / performance / security（证实后自动修复）；enhancement / feature / design（等待 Pan 批准）。风险、严重度、复现环境、commit、预期与实际、回归标准、脱敏证据必填。重复同一根因更新原 Issue，不重复创建。巡检阶段故障不是已确认产品 bug，故只创建 qa:triage 事件。
-## 费用
-CI 不消耗 AI token，但可能使用 Actions 资源。Codex 优先普通深度 QA，复杂视觉、架构和三次失败升级使用可用的高推理模型。不承诺具体模型名称、额度或 24/7 容量。每轮先查已有 issue/PR/run，避免重复调用。
-## 角色
-Codex QA 不改代码；Hermes 调度；OpenCode 修复；Codex Reviewer 独立验收；通过强制门禁后合并并发布；线上失败先停止发布、验证回滚，再通知 Pan。若权限/能力不足，保持 blocked，不虚构成功。
+巡检事件先标记 `qa:triage`；Codex QA 只读复现、分类、去重，确认问题后由授权维护者决定是否添加 `for:agent`。需 owner 决定的事项使用 `for:owner`，不添加自动触发标签。其他分类/状态标签可用于记录，不触发派工。
+类型：bug / visual-bug / performance / security；enhancement / feature / design 须经 Pan 批准。记录风险、严重度、复现环境、commit、预期与实际、验收条件与脱敏证据。重复根因更新原 Issue；环境故障不是已确认产品 Bug。
+
+## 实现与审查
+监控派发隔离 worktree 中的 worker 实现、测试、commit，由监控 push、开 PR（普通任务使用 `Closes #<issue>`）并送只读 reviewer。审查输出按主流程文档；REQUEST_CHANGES 派回原分支、更新原 PR，最多两轮仍不过则改为 `for:owner`，标题前缀 `[Owner]`，评论原因。不得另开返工 PR 或自动转 Codex implementer。
+`auto_merge: false`，默认只开 PR、等待 owner/人工合并，即使 reviewer 通过且 CI 全绿也不自动合并。只有 owner 显式修改该仓配置才可能启用自动合并，并遵守主流程及 GitHub 分支保护。落后 main 时先将 main 并入 PR 分支，实质变化重新审查。Bootstrap #2 仅引用 #1，不自动关闭初始化跟踪 Issue。
+
+## QA 与费用
+Codex QA/Reviewer 可提供只读审查或证据，不是额外触发或独立合并门。CI 不消耗 AI token，但可能使用 Actions 资源；先查已有 Issue/PR/run，避免重复调用。发布与回滚独立于合并，需真实授权、版本与线上验证；不足则记录 blocked。

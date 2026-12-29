@@ -12,7 +12,7 @@ for row in rows:
     if stage not in ALLOWED or status not in {"pass","fail","blocked"}: raise ValueError("invalid result")
     if status=="pass": continue
     title=f"[QA incident] {stage}: {status}"
-    body=f"Automated patrol found a {status} stage.\n\nRun: {url}\n\nCodex QA: inspect evidence, distinguish infrastructure from reproducible product bug. Only then create/assign a distinct issue with reproduction and for:hermes. Do not auto-close this incident."
+    body=f"Automated patrol found a {status} stage.\n\nRun: {url}\n\nCodex QA: inspect evidence, distinguish infrastructure from reproducible product bug. Only then record a distinct issue with reproduction; an authorized maintainer may apply for:agent per docs/AGENT-WORKFLOW.md. Do not auto-close this incident."
     issues=json.loads(gh("issue","list","--repo",repo,"--state","open","--search",f'in:title "{title}"',"--json","number,title","--limit","100"))
     found=next((i for i in issues if i["title"]==title),None)
     if found: gh("issue","comment",str(found["number"]),"--repo",repo,"--body",f"Repeated observation: {url}")

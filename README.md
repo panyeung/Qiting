@@ -65,3 +65,5 @@
 ## 源码包
 
 assets/Qiting.blend 是可编辑的建筑场景，assets/Estate.glb 是静态庄园。两个角色独立保存在 assets/Mochi.glb 与 assets/Pochi.glb，各含 14 段动画。网页在运行时生成相应模型，替换 GLB 不会自动改变网页。Qiting-v3.3-*.jpg 来自本版 WebGL 实景渲染。详见 ARCHITECTURE.md、TEST_REPORT.md 与 CREDITS.md。
+
+流程见 [docs/AGENT-WORKFLOW.md](docs/AGENT-WORKFLOW.md)。
