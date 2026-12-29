@@ -1,6 +1,6 @@
 """Create/update stage incidents, never assign unconfirmed failures to Hermes."""
 import os,json,subprocess
-ALLOWED={"setup","build","simulation","browser","smoke","migration","online"}
+ALLOWED={"setup","assets","build","simulation","browser","smoke","migration","online"}
 def gh(*args):
     return subprocess.check_output(["gh",*args],text=True)
 repo=os.environ["GITHUB_REPOSITORY"]

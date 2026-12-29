@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "files": [
+    {
+      "path": "assets/Qiting.blend",
+      "length": 25765424,
+      "sha256": "11d4d1ce4d433c950f0b76c82d1a36076d1277a493c9e8e60e4bcfc2f21c02df",
+      "parts": [
+        {
+          "path": "assets/chunks/Qiting.blend.part000",
+          "length": 6000000,
+          "sha256": "7183e2559a3a6675178dc8ef67de4ff677e9bfb72175fe7306b4a82519c1af18",
+          "git_sha": "2781efb8371372ac42426e71506ee7e3ad191a66",
+          "offset": 0
+        },
+        {
+          "path": "assets/chunks/Qiting.blend.part001",
+          "length": 6000000,
+          "sha256": "72e4b8c7a42fdeea11bf9e38c3e9c4895cb66d1f05d91c74a4222594018b6ceb",
+          "git_sha": "8af77674264139df539a4a5a11d4831f660d4368",
+          "offset": 6000000
+        },
+        {
+          "path": "assets/chunks/Qiting.blend.part002",
+          "length": 6000000,
+          "sha256": "b1f88be84ab5d54952ebbdf163991dfcf983cca4c7259ed436abb7715290e2f3",
+          "git_sha": "7dbc871d0c4fa938f1178b95496f96b0c11181b0",
+          "offset": 12000000
+        },
+        {
+          "path": "assets/chunks/Qiting.blend.part003",
+          "length": 6000000,
+          "sha256": "7c71c6d9a8e94f808cce1261c0996c76c784625ff2ff12ddeec47c8385a5c1cf",
+          "git_sha": "663099813eeca93dbbcc58ab15d7d2cec3bba678",
+          "offset": 18000000
+        },
+        {
+          "path": "assets/chunks/Qiting.blend.part004",
+          "length": 1765424,
+          "sha256": "1b88f74a91d7510055d292479e16f1be63bb6708e6c049cf3b7e6113915ee53f",
+          "git_sha": "6acd4ca7c8cfbd064f093245690de52e06b97f6b",
+          "offset": 24000000
+        }
+      ]
+    },
+    {
+      "path": "assets/Estate.glb",
+      "length": 43418224,
+      "sha256": "d35375dfddaa1f76169dff67c43c75587974cd7cea2eff5e67370e6eefcaa37e",
+      "parts": [
+        {
+          "path": "assets/chunks/Estate.glb.part000",
+          "length": 6000000,
+          "sha256": "f8ce1802236bd0856e6783349aed3b9a7653c0077e40fb9e8160b2d04b08622d",
+          "git_sha": "de7d35a1c0ba9e31524d0de3684bbdddd4f1058a",
+          "offset": 0
+        },
+        {
+          "path": "assets/chunks/Estate.glb.part001",
+          "length": 6000000,
+          "sha256": "8e60af52841808d5fc689bbfeae9f19e611dd1c5d15d6de686b1d7e5090c577e",
+          "git_sha": "df3dafae2f57795591e86b567dbae058c7f1a6b1",
+          "offset": 6000000
+        },
+        {
+          "path": "assets/chunks/Estate.glb.part002",
+          "length": 6000000,
+          "sha256": "83344f85d019cff5822aa14fa7dbccd367f2f88b363cfbb22114b38e3031d586",
+          "git_sha": "05c51cebf53c4f38094f9c6d745dffdc12be4f06",
+          "offset": 12000000
+        },
+        {
+          "path": "assets/chunks/Estate.glb.part003",
+          "length": 6000000,
+          "sha256": "0762f7fd48fb0997f7218b9343bec693b659f713ef32e148381bf83502dbfbfd",
+          "git_sha": "8b4c4de2b1537664e12ebb58b00159ee7e0f9e3c",
+          "offset": 18000000
+        },
+        {
+          "path": "assets/chunks/Estate.glb.part004",
+          "length": 6000000,
+          "sha256": "17a3a1f7cc6a83baf6d363cc1638bc860cdf08e9ef25d73f29a6172cf637d2e7",
+          "git_sha": "6580b868c5548ead6fd67a3a25997556044ccb15",
+          "offset": 24000000
+        },
+        {
+          "path": "assets/chunks/Estate.glb.part005",
+          "length": 6000000,
+          "sha256": "2f86e98663735e55349074ea3d0a728859dfcb47d687a039ec2671fdfd08349d",
+          "git_sha": "6ce3c5de1813ed8e9525843b09869b409704e825",
+          "offset": 30000000
+        },
+        {
+          "path": "assets/chunks/Estate.glb.part006",
+          "length": 6000000,
+          "sha256": "eb4017482229bc91230ff2903eb06abd6fb8a5596d3ba9c66ee096b716afd0e9",
+          "git_sha": "d83d4bcc86998d8b9a39ec753cb85f6a25629018",
+          "offset": 36000000
+        },
+        {
+          "path": "assets/chunks/Estate.glb.part007",
+          "length": 1418224,
+          "sha256": "f00bb0d8a7ec1220f5b9ea3d728bc4f7696e017a1e533b26a84160a8b8ede810",
+          "git_sha": "6a0973300f77d63298ed3f08f2293b56a2adf619",
+          "offset": 42000000
+        }
+      ]
+    }
+  ]
+}

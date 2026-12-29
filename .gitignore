@@ -8,3 +8,11 @@ artifacts/
 playwright-report/
 test-results/
 __pycache__/
+
+# Generated and reconstructed from tracked assets/chunks.
+/assets/Qiting.blend
+/assets/Estate.glb
+/index.html
+/dist/index.html
+/dist/maps/
+/dist/audio/

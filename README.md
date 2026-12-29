@@ -1,4 +1,4 @@
-> **Bootstrap branch: incomplete source import.** Binary assets are pending publication review and transfer. Build and QA are not expected to pass until the files listed in AUDIO.sha256, MATERIALS.sha256 and BUILD.sha256 are supplied or regenerated. Do not merge or enable automation yet.
+> **GitHub 源码版**：所有 v3.3 原始资产已授权公开。庄园 GLB 和 Blender 工程使用可逆的二进制分块保存。克隆后在项目根目录执行 `python3 ops/materialize-assets.py` 即可还原并校验 SHA-256；然后 `npm ci && npm run build` 生成 HTML 和 dist 静态站点。初始 PR 尚未完成 CI/独立验收。
 
 # 栖庭 3.3 · 庭院三馆
 

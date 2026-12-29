@@ -12,7 +12,8 @@ run() {
   if [[ "$code" != 0 ]]; then fail=1; tail -n 20 "artifacts/$name.log"; fi
 }
 : > artifacts/results.tsv
-run build npm run build
+run assets python3 ops/materialize-assets.py
+if [[ "$fail" == 0 ]]; then run build npm run build; fi
 if [[ "$fail" == 0 ]]; then
   run simulation npm run check
   run browser npm test

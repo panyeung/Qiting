@@ -9,4 +9,8 @@
 - 初步文本秘密模式检查未匹配常见私钥/GitHub token/API key；这不是完整安全或素材授权审计。
 - 本实施包只含自动化 overlay，不包含原始项目资产；需叠加到 v3.3 源码。
 
-- Follow-up: public repository created; plugin confirmed admin and push access. Bootstrap branch contains text only; assets and deployment remain pending.
+## 后续导入
+- Public repo 已建，用户明确授权全部原创角色、贴图、音频、模型和 Blender 工程公开。
+- GitHub API 大文件完整上传无法验证，两个大文件使用 13 个原始二进制分块；还原脚本在隔离目录运行两次并通过完整文件 SHA-256 校验。
+- 14 个贴图与音频对象、两个角色 GLB 使用原始文件 Git SHA 验证。所有 18 原始资产均可通过仓库直接读取或还原。
+- 线上发布、独立审查、GitHub runner 测试仍需实际验证。
