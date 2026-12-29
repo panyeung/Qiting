@@ -1,0 +1,29 @@
+name: Confirmed bug
+description: Reproducible Qiting defect
+title: "[Bug] "
+labels: ["bug", "qa:triage"]
+body:
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction steps and environment
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Commit, run URL, sanitized evidence
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria / regression tests
+    validations:
+      required: true

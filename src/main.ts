@@ -1,0 +1,1826 @@
+import { covered, wingAt } from "./layout";
+import { pavilionFront, galleryHigh } from "./estate";
+import { Soundscape } from "./ambience";
+import { homeDetails } from "./home";
+import {
+  modes,
+  scenes,
+  zones,
+  roomPoints,
+  room,
+  lightingPlan,
+  hourOf,
+  pairs,
+  titles,
+  nextPair,
+} from "./routine";
+import { projection } from "./cinema";
+import { Travel } from "./travel";
+import {
+  point,
+  height,
+  inside,
+  stairs,
+  furnitureBoxes as movables,
+} from "./nav";
+import { playground, Playground } from "./physics";
+import {
+  animateEstate,
+  lighting,
+  ready,
+  openness,
+  pendants,
+  laundry,
+} from "./estate";
+import { actor, moves, lengths } from "./plush";
+import { studio } from "./stage";
+import * as T from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
+import {
+  world,
+  base,
+  roof,
+  screen,
+  walls,
+  eaves,
+  upper,
+  garden,
+  furniture,
+  group,
+  s,
+  r,
+  rand,
+} from "./art";
+import {
+  names,
+  sites,
+  kinds,
+  jobs,
+  start,
+  migrate,
+  valid,
+  simulate,
+  log,
+} from "./life";
+import { connect } from "../muse-bridge";
+const $ = (q: string) => document.querySelector<HTMLElement>(q)!,
+  info = $("#info"),
+  msg = $("#msg"),
+  V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
+let timer,
+  db: IDBDatabase,
+  slot = 1,
+  v = start(),
+  panel = -1,
+  who = 0,
+  mode = 0,
+  view = 0,
+  floor = 0,
+  chosen = -1,
+  kind = 4,
+  placing = false,
+  editing = false,
+  history = [],
+  future = [],
+  rate = 1;
+function toast(t) {
+  msg.textContent = t;
+  clearTimeout(timer);
+  timer = setTimeout(() => (msg.textContent = ""), 3400);
+}
+const scene = new T.Scene(),
+  cam = new T.PerspectiveCamera(25, 1, 0.08, 420),
+  renderer = new T.WebGLRenderer({
+    alpha: true,
+    antialias: true,
+    preserveDrawingBuffer: true,
+  });
+const canvas = renderer.domElement;
+$("main").append(canvas);
+scene.add(world);
+const projectFilm = projection(base);
+const control = new OrbitControls(cam, canvas);
+control.enableDamping = true;
+control.maxPolarAngle = 1.52;
+control.minDistance = 3;
+control.maxDistance = 430;
+const shade = new T.Mesh(
+  new T.PlaneGeometry(85, 85),
+  new T.ShadowMaterial({ opacity: 0.15 }),
+);
+shade.rotation.x = -Math.PI / 2;
+shade.position.y = -1.35;
+shade.receiveShadow = true;
+scene.add(shade);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = T.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;
+const sky = new T.HemisphereLight(0xfff6e6, 0xe4d8ce, 1.73),
+  sun = new T.DirectionalLight(0xffe7bf, 2.25);
+scene.add(sun, sky);
+sun.position.set(-19, 39, 18);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, {
+  left: -39,
+  right: 39,
+  top: 39,
+  bottom: -39,
+  near: 0.1,
+  far: 112,
+});
+sun.shadow.normalBias = 0.024;
+sun.shadow.bias = -0.00015;
+const shadow = () => (renderer.shadowMap.needsUpdate = true);
+let pool = group(world),
+  furn = group(world),
+  folk = [],
+  items = [],
+  fish = [],
+  mist = [],
+  lights = [];
+for (let i = 0; i < 8; i++) {
+  let p = group(pool);
+  s(p, 0, 0, 0, 0.24, 0.13, 0.62, i % 2 ? 0xff7227 : 0xfff3cd);
+  r(p, 0, 0, -0.32, 0.24, 0.06, 0.26, 0xff6121);
+  fish.push(p);
+  mist.push(s(pool, 0, 0, 0, 0.38, 0.38, 0.38, 0xf1fffe));
+}
+mist[0].material.transparent = true;
+mist[0].material.opacity = 0.22;
+mist[0].material.depthWrite = false;
+for (let [x, z, y] of roomPoints) {
+  const l = new T.PointLight(0xffb574, 0, 7.4);
+  l.position.set(x, y, z);
+  scene.add(l);
+  lights.push(l);
+}
+const westLight = new T.PointLight(0xffb574, 0, 10);
+westLight.position.set(-12, 2.8, -1.27);
+scene.add(westLight);
+const details = homeDetails(lights),
+  sound = new Soundscape();
+let dust = new Float32Array(480 * 3);
+for (let i = 0; i < dust.length; i++) dust[i] = rand() * 44 - 22;
+const flakes = new T.Points(
+  new T.BufferGeometry().setAttribute(
+    "position",
+    new T.BufferAttribute(dust, 3),
+  ),
+  new T.PointsMaterial({ color: 0xffc6cb, size: 0.12 }),
+);
+scene.add(flakes);
+let yaw = 0,
+  eye = V(2, 1.65, 6),
+  pitch = 0,
+  keys = new Set<string>();
+function home() {
+  view = 0;
+  paired = false;
+  keepFocus = false;
+  control.enabled = true;
+  control.target.set(2, 2.7, -4);
+  cam.position
+    .copy(
+      V(-14, 16, 36)
+        .normalize()
+        .multiplyScalar(Math.max(58, 71 / cam.aspect)),
+    )
+    .add(control.target);
+  control.update();
+  $("#move").innerHTML = "";
+}
+function resize() {
+  cam.aspect = innerWidth / innerHeight;
+  cam.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.max(1, Math.min(devicePixelRatio, 1.65) * rate));
+  renderer.setSize(innerWidth, innerHeight);
+  if (!view) home();
+}
+onresize = resize;
+resize();
+function levels(n) {
+  floor = n;
+  roof.visible = n === 0;
+  eaves.visible = n === 0;
+  upper.visible = n !== 1;
+  screen.visible = n === 0;
+  walls.visible = n !== 1;
+  items.forEach((m, i) => (m.visible = n !== 1 || !v.items[i].l));
+  $("aside").innerHTML = ["全景", "一层", "二层", "复位"]
+    .map((x, i) => btn(x, "floor", i, n === i))
+    .join("");
+  shadow();
+}
+function upstairs(x, z) {
+  return x >= -9.4 && x <= 16 && z >= -14 && (z <= -8 || (x >= 8 && z <= -1));
+}
+let travel: Travel,
+  physics: Playground,
+  eyeLevel = 0;
+let lines = [],
+  guides = true,
+  paired = false,
+  keepFocus = false;
+function ground(x, z, l) {
+  return height(point(x, z, +!!l));
+}
+function changed() {
+  travel.replan();
+  physics?.rebuild(travel.plan);
+  if (travel.notice) {
+    toast(travel.notice);
+    travel.notice = "";
+  }
+}
+function rebuild() {
+  for (let m of items) m.children[0].geometry.dispose();
+  furn.clear();
+  items = v.items.map((t, i) => {
+    let m = furniture(kinds[t.k], t.col);
+    m.position.set(t.x, ground(t.x, t.z, t.l), t.z);
+    m.rotation.y = t.a;
+    m.scale.setScalar(t.size);
+    furn.add(m);
+    return m;
+  });
+  if (travel) changed();
+  levels(floor);
+}
+function actors() {
+  travel = new Travel(v);
+  physics?.clear();
+  let old = folk;
+  folk = v.people.map((p, i) => {
+    const a = old[i] || actor(i, 0.73),
+      q = travel.walkers[i].actual;
+    world.add(a.p);
+    a.p.rotation.y = 0;
+    a.p.position.set(q.x, q.y, q.z);
+    if (!lines[i]) {
+      let line = new T.Line(
+        new T.BufferGeometry(),
+        new T.LineDashedMaterial({
+          color: i ? 0xe75177 : 0xffb727,
+          dashSize: 0.21,
+          gapSize: 0.13,
+          transparent: true,
+          opacity: 0.95,
+          depthTest: false,
+        }),
+      );
+      line.frustumCulled = false;
+      line.renderOrder = 500;
+      scene.add(line);
+      lines.push(line);
+    }
+    return { ...a, clock: 0, cycle: 0, gesture: -1 };
+  });
+  shadow();
+}
+function message(ok) {
+  if (!ok) {
+    toast(travel.notice || "暂时无法前往");
+    travel.notice = "";
+  }
+  return ok;
+}
+function send(name, place) {
+  let i = names.indexOf(name),
+    d = sites.findIndex((q) => q.name === place);
+  if (i < 0 || d < 0 || !message(travel.request(i, d))) return false;
+  toast(name + " → " + place);
+  return true;
+}
+const shared = [
+  ["沙发小坐", "sofa"],
+  ["共进晚餐", "meal"],
+  ["一起观影", "film"],
+  ["双人游戏", "pc"],
+  ["一起泡汤", "spa"],
+  ["各自就寝", "bed"],
+  ["协同创作", "atelier"],
+  ["茶室品茗", "matcha"],
+  ["桧木内汤", "hinoki"],
+];
+function follow(i, both = false) {
+  home();
+  who = i;
+  paired = both;
+  view = 1;
+  control.enabled = false;
+  keepFocus = true;
+  show(-1);
+}
+function useItem(name, key) {
+  let i = names.indexOf(name);
+  if (i < 0 || !message(travel.use(i, key))) return false;
+  if (!onStage) follow(i);
+  return true;
+}
+function together(key) {
+  if (
+    !shared.some((a) => a[1] === key) ||
+    !message(travel.pair([key + "0", key + "1"]))
+  )
+    return false;
+  if (!onStage) follow(0, true);
+  return true;
+}
+function setMode(i: number) {
+  if (!Number.isInteger(i) || !modes[i]) return false;
+  v.routine.mode = i;
+  if (i !== 2) v.routine.soon = 3;
+  store();
+  return true;
+}
+function setScene(i: number) {
+  if (!Number.isInteger(i) || !scenes[i]) return false;
+  v.routine.scene = i;
+  store();
+  climate();
+  return true;
+}
+function dashboard() {
+  return (
+    '<div class="subnav">' +
+    choices(["活动", "日常", "声音"], "dailyTab", section) +
+    "</div>"
+  );
+}
+let section = 0;
+function dailySettings() {
+  const r = v.routine;
+  return (
+    "<h3>生活节奏</h3>" +
+    choices(modes, "rhythm", r.mode) +
+    "<p>" +
+    [
+      "会各自活动，也会主动邀请对方。",
+      "会更常相约，优先考虑吃饭和休息。",
+      "保留当前安排，直到你下达新指令。",
+    ][r.mode] +
+    '</p><div id="wellbeing"></div><h3>全屋灯光</h3>' +
+    choices(scenes, "scene", r.scene) +
+    "<p>手动开关优先。到「时光」可以逐区调整。</p>" +
+    btn("全部恢复感应", "resetLights") +
+    '<h3>共同回忆</h3><div id="memories"></div>' +
+    btn("收拾房间", "tidy")
+  );
+}
+function audioSettings() {
+  return (
+    '<div class="audioCard"><span>栖庭原声　 /　01</span><h2>湖畔暮色</h2><div>钢琴小品　 ·　 0:48</div>' +
+    btn(sound.music ? "关闭音乐" : "播放音乐", "music", 0, sound.music) +
+    "</div><h3>环境声</h3>" +
+    btn(
+      sound.ambient ? "关闭环境声" : "开启环境声",
+      "ambient",
+      0,
+      sound.ambient,
+    ) +
+    '<span id="ear"></span><p>跟随镜头听泉水、风雨和脚步。两只在游戏室打字时，靠近能听见键盘声。</p><label for="volume">总音量　<output id="level">' +
+    v.routine.volume +
+    '%</output></label><input id="volume" type="range" min="0" max="100" value="' +
+    v.routine.volume +
+    '">'
+  );
+}
+function lifePanel() {
+  return (
+    '<div class="join">' +
+    choices(
+      shared.map((a) => a[0]),
+      "both",
+    ) +
+    "</div><hr>" +
+    choices(names, "choose", who) +
+    '<div id="walkstatus"></div><hr>' +
+    btn("起身 / 停下", "stand") +
+    btn("跟随", "watch") +
+    btn("抛球", "ball") +
+    btn("清理球", "clearballs") +
+    btn(guides ? "隐藏路线" : "显示路线", "lines") +
+    "<hr>选择位置<br>" +
+    travel.options
+      .map((a, n) =>
+        btn(
+          a.label + (travel.occupied.includes(a.key) ? " · 已占" : ""),
+          "use",
+          n,
+        ),
+      )
+      .join("")
+  );
+}
+function life() {
+  show(-1);
+  panel = 7;
+  info.scrollTop = 0;
+  info.innerHTML =
+    '<button id="close" aria-label="关闭">×</button><h2>一起生活</h2>' +
+    dashboard() +
+    [lifePanel, dailySettings, audioSettings][section]();
+  if ($("#volume"))
+    $("#volume").oninput = (e) => {
+      v.routine.volume = +(e.target as HTMLInputElement).value;
+      $("#level").textContent = v.routine.volume + "%";
+    };
+  $("#close").onclick = () => show(-1);
+  refreshHud();
+}
+function refreshHud() {
+  let text = travel.walkers
+    .map((w, i) => "<span><b>" + names[i] + "</b>　" + esc(w.phase) + "</span>")
+    .join("");
+  if ($("#walkstatus")) $("#walkstatus").innerHTML = text;
+  if ($("#wellbeing")) {
+    const r = v.routine;
+    $("#wellbeing").innerHTML = travel.walkers
+      .map((w, i) => {
+        const p = v.people[i];
+        return (
+          '<div class="resident"><b>' +
+          names[i] +
+          "</b>　" +
+          esc(w.phase) +
+          "<div>" +
+          esc(p.reason) +
+          "</div>" +
+          ["精力", "快乐", "饱腹"]
+            .map((s, j) => {
+              const n = Math.round([p.energy, p.fun, 100 - r.hunger[i]][j]);
+              return (
+                '<div class="need">' +
+                s +
+                '<meter min="0" max="100" value="' +
+                n +
+                '"></meter>' +
+                n +
+                "</div>"
+              );
+            })
+            .join("") +
+          "</div>"
+        );
+      })
+      .join("");
+    $("#memories").innerHTML =
+      "<p>相伴 " +
+      Math.floor(r.together / 60) +
+      " 分 " +
+      Math.floor(r.together % 60) +
+      ' 秒</p><div class="counts">' +
+      titles
+        .map((s, i) => "<div>" + s + "　" + r.counts[i] + "</div>")
+        .join("") +
+      "</div>";
+  }
+  if ($("#ear")) $("#ear").textContent = "　" + sound.state().zone;
+  let hud = $("#journey");
+  hud.hidden = panel !== -1 || view !== 1;
+  if (!hud.hidden && hud.innerHTML !== text) hud.innerHTML = text;
+}
+async function toss(i) {
+  try {
+    if (!physics) {
+      physics = await playground();
+      world.add(physics.root);
+      physics.rebuild(travel.plan);
+    }
+    let a = folk[i];
+    physics.toss(a.p.position, a.p.rotation.y, i);
+    if (!onStage) {
+      follow(i);
+      toast("点击「一起生活」可以清理彩球");
+    }
+  } catch {
+    toast("当前环境无法加载物理模块");
+  }
+}
+function store(backup = false) {
+  if (travel && v === travel.v) travel.snapshot();
+  v.stamp = Date.now();
+  if (db) {
+    let t = db.transaction("world", "readwrite");
+    t.objectStore("world").put(v, 200 + slot + (backup ? 10 : 0));
+    t.onabort = () => toast("保存失败，请导出存档");
+  } else
+    try {
+      localStorage.setItem(
+        "qitingEstate3" + (200 + slot + (backup ? 10 : 0)),
+        JSON.stringify(v),
+      );
+    } catch {
+      toast("请导出存档以保留进度");
+    }
+}
+async function restore(id, backup = false) {
+  const key = id + (backup ? 10 : 0);
+  async function readSlot(n: number): Promise<any> {
+    if (db)
+      return new Promise((res, rej) => {
+        const req = db.transaction("world").objectStore("world").get(n);
+        req.onsuccess = () => res(req.result);
+        req.onerror = () => rej(req.error);
+      });
+    return JSON.parse(localStorage.getItem("qitingEstate3" + n) || "null");
+  }
+  let data;
+  try {
+    data = await readSlot(200 + key);
+    if (data == null) data = await readSlot(100 + key);
+    if (data == null) data = await readSlot(key);
+  } catch {
+    toast("读取存档失败，未加载此槽位");
+    return;
+  }
+  data = migrate(data);
+  if (backup && !valid(data)) return toast("暂无备份");
+  slot = id;
+  v = valid(data) ? data : start();
+  let dt = (Date.now() - v.stamp) / 1000;
+  if (dt >= 60 && !backup && v.speed && v.routine.mode !== 2) {
+    for (let p of v.people) delete (p as any).location;
+    simulate(v, dt);
+    log(v, "离开了 " + Math.floor(dt / 60) + " 分钟 · 已推演生活");
+    toast(v.logs[0]);
+  } else toast("拖动旋转 · 双指缩放 · 点选居民");
+  refresh();
+}
+function refresh() {
+  history = [];
+  future = [];
+  chosen = -1;
+  actors();
+  rebuild();
+  home();
+  levels(0);
+  climate();
+  show(-1);
+  store();
+}
+function download(data, name) {
+  let a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([data]));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+}
+function climate() {
+  let date = new Date(),
+    h = v.hour < 0 ? date.getHours() : v.hour,
+    night = h < 6 || h >= 19,
+    late = h >= 16 && h < 19,
+    season = v.season || Math.floor(((date.getMonth() + 10) % 12) / 3) + 1;
+  document.body.classList.toggle("night", night);
+  sky.intensity = night ? 0.95 : 1.78;
+  sky.color.set(night ? 0xadbff9 : 0xfffaef);
+  sun.intensity = night ? 0.7 : v.weather === 1 ? 1 : 2.13;
+  sun.color.set(night ? 0xc4d6ff : late ? 0xffad68 : 0xffedd6);
+  const target = lightingPlan(
+    v,
+    travel?.walkers.map((w) => room(w.actual)) || [],
+    h,
+  );
+  lights.forEach((l, i) => (l.intensity = target[i]));
+  let elevation = Math.max(0.21, Math.sin(((h - 5) * Math.PI) / 15));
+  let sx = night ? -19 : Math.cos(((h - 5) * Math.PI) / 15) * 28;
+  if (Math.abs(sun.position.x - sx) > 0.01) {
+    sun.position.set(sx, night ? 32 : 16 + 23 * elevation, 20);
+    shadow();
+  }
+  lighting(night, late);
+  flakes.visible = !!v.weather || season !== 2;
+  flakes.material.color.set(
+    v.weather === 1
+      ? 0x9ec7dc
+      : v.weather === 2 || season === 4
+        ? 0xffffff
+        : season === 3
+          ? 0xff983b
+          : 0xffa4b8,
+  );
+  flakes.material.size = v.weather === 1 ? 0.056 : 0.115;
+  $("#time").textContent =
+    ["", "春", "夏", "秋", "冬"][season] +
+    " · " +
+    ["晴", "雨", "雪"][v.weather] +
+    "　" +
+    String(h).padStart(2, "0") +
+    ":" +
+    String(date.getMinutes()).padStart(2, "0") +
+    "  ◷";
+}
+function btn(x, a, i = 0, on = false) {
+  return (
+    '<button data-a="' +
+    a +
+    '" data-i="' +
+    i +
+    '" class="' +
+    (on ? "on" : "") +
+    '">' +
+    x +
+    "</button>"
+  );
+}
+const menus = ["镜头", "居民", "身份", "营造", "时光", "手记", "存档"],
+  icons = [
+    "M2 6h5l2-3h6l2 3h5v14H2z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
+    "M17 7a5 5 0 1 1-10 0 5 5 0 1 1 10 0 M3 22a9 8 0 0 1 18 0",
+    "M2 5l5 5 5-8 5 8 5-5-3 14H5z",
+    "M2 11l10-9 10 9 M5 9v12h14V9 M10 21v-8h4v8",
+    "M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2",
+    "M4 3h16v18H4z M8 3v18m3-13h6m-6 5h5",
+    "M4 3h13l4 4v14H3V3z M8 3v6h8V3 M7 21v-8h10v8",
+  ];
+function choices(arr, a, n = -1) {
+  return arr.map((x, i) => btn(x, a, i, n === i)).join("");
+}
+function show(n) {
+  panel = n;
+  placing = false;
+  editing = false;
+  $("footer").innerHTML = menus
+    .map((x, i) =>
+      btn(
+        '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+          icons[i] +
+          '"/></svg>' +
+          x,
+        "menu",
+        i,
+        i === n,
+      ),
+    )
+    .join("");
+  if (n < 0) {
+    info.innerHTML = "";
+    return;
+  }
+  let p = v.people[who],
+    t = v.items[chosen],
+    html = "";
+  switch (n) {
+    case 0:
+      html =
+        choices(
+          ["自由旋转", "跟随 " + p.name, "第一人称", "电影漫游", "等距俯视"],
+          "view",
+          view,
+        ) +
+        "<p>拖动旋转，双指平移或缩放。第一人称使用方向键或 WASD 移动，拖动环顾。</p><hr>空间聚焦<br>" +
+        choices(
+          sites.map((q) => q.name),
+          "focus",
+        );
+      break;
+    case 1:
+      html =
+        choices(names, "person", who) +
+        "<h2>" +
+        p.name +
+        " · " +
+        esc(travel.walkers[who].phase) +
+        '</h2><p id="status"></p>' +
+        btn("跟随", "view", 1) +
+        btn("打招呼", "hello") +
+        btn("一起生活", "life") +
+        btn("动画特写", "theater", who) +
+        "<hr>邀请前往<br>" +
+        choices(
+          sites.map((q) => q.name),
+          "send",
+        ) +
+        "<hr>表演动作<br>" +
+        choices(moves, "gesture");
+      break;
+    case 2:
+      html =
+        choices(["引导移动", "观察者", "管理者"], "mode", mode) +
+        "<p>" +
+        [
+          "点击地面让选中的角色移动，点选居民进行互动。",
+          "观察两只居民自主生活。",
+          "打开营造工具，点击模型选中家具。",
+        ][mode] +
+        "</p>";
+      break;
+    case 3:
+      mode = 2;
+      editing = true;
+      html =
+        "自由建造 · " +
+        (floor === 2 ? "二层" : "地面 / 一层") +
+        "<p>选品后点地面放置，或直接点选已有家具。每格 0.5 米。</p>" +
+        choices(kinds, "kind") +
+        "<hr>" +
+        btn("撤销", "undo") +
+        btn("重做", "redo") +
+        (t
+          ? "<hr>已选 · " +
+            kinds[t.k] +
+            "<br>" +
+            btn("移动", "shift") +
+            btn("旋转", "rotate") +
+            btn("放大", "grow") +
+            btn("缩小", "shrink") +
+            btn("移除", "delete") +
+            '<input type="color" id="paint" value="' +
+            t.col +
+            '">' +
+            btn("上色", "paint")
+          : "") +
+        "<hr>" +
+        btn("导出当前场景 GLB", "glb");
+      break;
+    case 4:
+      html =
+        "光照时刻<br>" +
+        choices(
+          ["设备时间", "清晨", "午后", "黄昏", "夜间"],
+          "hour",
+          [-1, 7, 13, 17, 21].indexOf(v.hour),
+        ) +
+        "<hr>" +
+        choices(["晴", "雨", "雪"], "weather", v.weather) +
+        "<hr>" +
+        choices(["自动", "春", "夏", "秋", "冬"], "season", v.season) +
+        "<hr>玄关推拉门<br>" +
+        choices(["感应", "常开", "常闭"], "door", v.door) +
+        "<hr>区域照明 · 点按切换<br>" +
+        zones
+          .map((n, i) =>
+            btn(
+              n + " · " + ["自动", "开", "关"][v.lamps[i]],
+              "lamp",
+              i,
+              v.lamps[i] === 1,
+            ),
+          )
+          .join("") +
+        "<hr>生活速度<br>" +
+        choices(
+          ["暂停", "正常", "3 倍", "6 倍"],
+          "speed",
+          [0, 1, 3, 6].indexOf(v.speed),
+        );
+      break;
+    case 5:
+      html =
+        "<small>MUSE BRIDGE</small><p>可将状态文件交给 Muse，再粘贴它返回的单条 JSON 指令。</p>" +
+        btn("导出状态", "snapshot") +
+        '<input id="cmd" aria-label="Muse JSON 指令" placeholder="粘贴 JSON 指令">' +
+        btn("预览指令", "command") +
+        "<hr><small>LOCAL SIMULATION</small><p>以下均为本地模拟活动。</p>" +
+        v.logs
+          .slice(0, 25)
+          .map((x) => "<hr>" + esc(x))
+          .join("");
+      break;
+    case 6:
+      html =
+        "本机世界 · 自动保存<br>" +
+        choices(["庭院一", "庭院二", "庭院三"], "slot", slot - 1) +
+        "<hr>" +
+        btn("导出 JSON", "export") +
+        btn("导入 JSON", "import") +
+        btn("恢复修改前备份", "backup") +
+        "<p>跨设备请导出后在另一台设备导入。云端同步未连接。</p>" +
+        btn("重建初始庭院", "reset");
+      break;
+  }
+  info.innerHTML =
+    '<button id="close" data-a="close">×</button><h2>' +
+    menus[n] +
+    "</h2>" +
+    html;
+  statusLine();
+}
+function esc(t) {
+  let p = document.createElement("p");
+  p.textContent = t;
+  return p.innerHTML;
+}
+function statusLine() {
+  let p = v.people[who];
+  if ($("#status"))
+    $("#status").textContent =
+      sites[p.dest].name +
+      " · " +
+      p.reason +
+      " ｜ 精力 " +
+      Math.round(p.energy) +
+      " · 快乐 " +
+      Math.round(p.fun) +
+      " · 亲密 " +
+      p.bond;
+}
+function coversResident(layout) {
+  const boxes = movables(layout);
+  return travel.walkers.some((w) =>
+    boxes.some(
+      (b) =>
+        inside(w.pos, b) ||
+        (w.active &&
+          inside(w.active.target, b) &&
+          !w.active.key.startsWith("user")),
+    ),
+  );
+}
+function edit(fn) {
+  store(true);
+  history.push(structuredClone(v.items));
+  if (history.length > 35) history.shift();
+  future = [];
+  fn();
+  if (coversResident(v.items)) {
+    v.items = history.pop();
+    chosen = -1;
+    toast("角色正在这里，请换个位置");
+    return false;
+  }
+  rebuild();
+  store();
+  return true;
+}
+function place(k, x, z, idx = -1) {
+  x = Math.round(x * 2) / 2;
+  z = Math.round(z * 2) / 2;
+  let l = floor === 2 ? 1 : 0;
+  if (
+    !kinds[k] ||
+    !Number.isFinite(x + z) ||
+    Math.abs(x) > 29 ||
+    Math.abs(z) > 24 ||
+    (l && !upstairs(x, z)) ||
+    (stairs(x, z) && k !== 11) ||
+    (idx < 0 && v.items.length >= 350)
+  ) {
+    toast("请在当前楼层范围内放置");
+    return false;
+  }
+  if (
+    v.items.some(
+      (t, i) =>
+        idx !== i &&
+        t.l === l &&
+        t.k !== 6 &&
+        t.k !== 11 &&
+        k !== 6 &&
+        k !== 11 &&
+        Math.hypot(x - t.x, z - t.z) < 0.78,
+    )
+  ) {
+    toast("位置已占用");
+    return false;
+  }
+  const accepted = edit(() => {
+    chosen = idx < 0 ? v.items.length : idx;
+    v.items[chosen] =
+      idx < 0
+        ? { k, x, z, l, col: "#b16b43", size: 1, a: 0 }
+        : { ...v.items[idx], x, z, l };
+  });
+  show(3);
+  return accepted;
+}
+function focus(i) {
+  if (i >= 16) return tour(i - 4);
+  if (i === 12) return tour(11);
+  if ([0, 1, 2, 3, 4, 6, 8].includes(i))
+    return tour([10, 5, 6, 4, 3, 0, 7, 2, 8][i]);
+  home();
+  let q = sites[i];
+  levels(q.y > 3 ? 2 : q.z < 0 ? 1 : 0);
+  control.target.set(q.x, q.y + 0.7, q.z);
+  cam.position
+    .copy(control.target)
+    .add(V(2, 6, 10).multiplyScalar(Math.max(1, 0.87 / cam.aspect)));
+  control.update();
+}
+document.addEventListener("click", async (e) => {
+  let el = (e.target as HTMLElement).closest("button");
+  if (!el) return;
+  let a = el.dataset.a,
+    i = Number(el.dataset.i),
+    t = v.items[chosen],
+    p = v.people[who];
+  if (a === "tour") {
+    tour(i);
+    show(-1);
+    return;
+  }
+  if (el.id === "time") return show(4);
+  switch (a) {
+    case "life":
+      section = 0;
+      return life();
+    case "dailyTab":
+      section = i;
+      return life();
+    case "rhythm":
+      setMode(i);
+      return life();
+    case "scene":
+      setScene(i);
+      return life();
+    case "resetLights":
+      v.lamps.fill(0);
+      v.routine.scene = 0;
+      climate();
+      store();
+      return life();
+    case "tidy":
+      v.routine.tea = 0;
+      v.routine.plates.fill(0);
+      v.routine.linen.fill(0);
+      store();
+      toast("已收好闲置的餐具和织物");
+      return;
+    case "music":
+    case "ambient":
+      el.setAttribute("disabled", "");
+      try {
+        await sound.toggle(a);
+      } catch {
+        toast("声音未加载，请检查浏览器音频权限");
+      }
+      el.removeAttribute("disabled");
+      if (panel === 7) life();
+      return;
+    case "both":
+      return together(shared[i][1]);
+    case "choose":
+      who = i;
+      return life();
+    case "watch":
+      return follow(who);
+    case "lines":
+      guides = !guides;
+      return life();
+    case "stand":
+      travel.stop(who);
+      return life();
+    case "ball":
+      return toss(who);
+    case "clearballs":
+      physics?.clear();
+      toast("已清理彩球");
+      return;
+    case "use":
+      return useItem(names[who], travel.options[i].key);
+    case "close":
+      return show(-1);
+    case "menu":
+      return show(panel === i ? -1 : i);
+    case "floor":
+      if (i === 3) {
+        home();
+        levels(0);
+      } else {
+        levels(i);
+        if (i === 0) home();
+        else tour(i === 1 ? 1 : 2);
+      }
+      if (panel === 3) show(3);
+      return;
+    case "focus":
+      focus(i);
+      return show(-1);
+    case "person":
+      who = i;
+      show(1);
+      return;
+    case "send":
+      if (!send(p.name, sites[i].name)) return;
+      follow(who);
+      return show(-1);
+    case "theater":
+      openStage(i);
+      return;
+    case "gesture":
+      perform(p.name, i);
+      show(-1);
+      return;
+    case "hello":
+      p.bond = Math.min(100, p.bond + 2);
+      p.fun = Math.min(100, p.fun + 6);
+      log(v, p.name + " 挥手问好");
+      perform(p.name, 2);
+      toast(p.name + " · 欢迎回来！");
+      show(-1);
+      return;
+    case "view":
+      home();
+      view = i;
+      control.enabled = i === 0 || i === 4;
+      if (i === 4) {
+        cam.position
+          .set(30, 31.65, 30)
+          .multiplyScalar(Math.max(1.1, 1.32 / cam.aspect));
+        control.update();
+      }
+      if (i === 2) {
+        levels(0);
+        eyeLevel = 0;
+        eye.set(4, 1.67, 6);
+        yaw = pitch = 0;
+        $("#move").innerHTML =
+          "<span></span>" +
+          btn("↑", "key", 0) +
+          "<span></span>" +
+          ["←", "↓", "→"].map((x, k) => btn(x, "key", k + 1)).join("");
+      }
+      return show(-1);
+    case "mode":
+      mode = i;
+      return show(i === 2 ? 3 : 2);
+    case "weather":
+      v.weather = i;
+      break;
+    case "season":
+      v.season = i;
+      break;
+    case "hour":
+      v.hour = [-1, 7, 13, 17, 21][i];
+      break;
+    case "lamp":
+      v.lamps[i] = (v.lamps[i] + 1) % 3;
+      break;
+    case "door":
+      if (
+        i === 2 &&
+        [
+          ...travel.walkers.map((w) => w.actual),
+          ...(view === 2 ? [eye] : []),
+        ].some(
+          (p) =>
+            p.y < 3.5 && Math.abs(p.x - 4) < 1.86 && Math.abs(p.z + 5) < 0.65,
+        )
+      )
+        return toast("门口有人，请先离开门口");
+      v.door = i;
+      changed();
+      break;
+    case "speed":
+      v.speed = [0, 1, 3, 6][i];
+      break;
+    case "kind":
+    case "shift":
+      if (view !== 0) home();
+      if (floor === 0) levels(1);
+      if (a === "kind") {
+        kind = i;
+        chosen = -1;
+      } else kind = t.k;
+      show(-1);
+      placing = true;
+      toast("点选位置放置 " + kinds[kind] + " · 打开菜单取消");
+      return;
+    case "rotate":
+      edit(() => (t.a = (t.a + Math.PI / 4) % (2 * Math.PI)));
+      break;
+    case "grow":
+    case "shrink":
+      edit(
+        () =>
+          (t.size = T.MathUtils.clamp(
+            t.size + (a === "grow" ? 0.2 : -0.2),
+            0.5,
+            2,
+          )),
+      );
+      break;
+    case "paint":
+      edit(() => (t.col = ($("#paint") as HTMLInputElement).value));
+      break;
+    case "delete":
+      edit(() => v.items.splice(chosen, 1));
+      chosen = -1;
+      break;
+    case "undo":
+    case "redo": {
+      let [src, dst] = a === "undo" ? [history, future] : [future, history];
+      if (src.length) {
+        if (coversResident(src[src.length - 1]))
+          return toast("请先让角色离开该位置");
+        dst.push(v.items);
+        v.items = src.pop();
+        chosen = -1;
+        rebuild();
+      }
+      break;
+    }
+    case "glb": {
+      let bytes = await new GLTFExporter().parseAsync(world, {
+        binary: true,
+        onlyVisible: true,
+      });
+      download(bytes, "Qiting.glb");
+      return;
+    }
+    case "snapshot":
+      return download(
+        JSON.stringify((window as any).MuseBridge.read()),
+        "Qiting-status.json",
+      );
+    case "command": {
+      try {
+        let cmd = JSON.parse(($("#cmd") as HTMLInputElement).value);
+        if (cmd.action === "routine" && modes.includes(cmd.key)) {
+          if (confirm("切换生活节奏为「" + cmd.key + "」？"))
+            setMode(modes.indexOf(cmd.key));
+          return;
+        }
+        if (cmd.action === "scene" && scenes.includes(cmd.key)) {
+          if (confirm("切换灯光为「" + cmd.key + "」？"))
+            setScene(scenes.indexOf(cmd.key));
+          return;
+        }
+        if (cmd.action === "together" && shared.some((q) => q[1] === cmd.key)) {
+          if (
+            confirm(
+              "邀请两只参加" + shared.find((q) => q[1] === cmd.key)[0] + "？",
+            )
+          )
+            together(cmd.key);
+          return;
+        }
+        if (
+          cmd.action === "use" &&
+          names.includes(cmd.who) &&
+          travel.options.some((q) => q.key === cmd.key)
+        ) {
+          if (confirm(cmd.who + " 使用 " + cmd.key + "？"))
+            useItem(cmd.who, cmd.key);
+          return;
+        }
+        if (
+          cmd.action === "play" &&
+          names.includes(cmd.who) &&
+          moves.includes(cmd.move)
+        ) {
+          if (confirm(cmd.who + " · " + cmd.move + "？")) {
+            show(-1);
+            perform(cmd.who, moves.indexOf(cmd.move));
+          }
+          return;
+        }
+        if (
+          cmd.action === "go" &&
+          names.includes(cmd.who) &&
+          sites.some((q) => q.name === cmd.place)
+        ) {
+          if (confirm("让 " + cmd.who + " 前往" + cmd.place + "？")) {
+            send(cmd.who, cmd.place);
+            show(-1);
+          }
+          return;
+        }
+        if (
+          cmd.action === "propose" &&
+          kinds.includes(cmd.item) &&
+          Number.isFinite(cmd.x) &&
+          Number.isFinite(cmd.z)
+        )
+          return (window as any).MuseBridge.propose(cmd.item, cmd.x, cmd.z);
+      } catch {}
+      alert("未识别的指令，请检查 action、居民、地点或物品参数。");
+      return;
+    }
+    case "slot":
+      store();
+      return restore(i + 1);
+    case "export":
+      store();
+      return download(JSON.stringify(v), "Qiting-" + slot + ".json");
+    case "import": {
+      let f = document.createElement("input");
+      f.type = "file";
+      f.accept = ".json";
+      f.onchange = async () => {
+        try {
+          let file = f.files[0];
+          if (file.size > 1e6) throw Error();
+          let source = JSON.parse(await file.text()),
+            data = migrate(source);
+          if (
+            source?.version === 2 &&
+            valid(data) &&
+            !confirm(
+              "仅迁移双人状态、手记和时间设置。新宅采用全新布局，旧家具不会导入。继续？",
+            )
+          )
+            return;
+          if (!valid(data)) throw Error();
+          if (confirm("替换当前世界？")) {
+            store(true);
+            v = data;
+            refresh();
+          }
+        } catch {
+          toast("无法读取或存档格式错误");
+        }
+      };
+      f.click();
+      return;
+    }
+    case "backup":
+      if (confirm("恢复最近备份？")) await restore(slot, true);
+      return;
+    case "reset":
+      if (confirm("重置当前庭院？")) {
+        store(true);
+        v = start();
+        refresh();
+      }
+      return;
+    default:
+      return;
+  }
+  climate();
+  store();
+  show(panel);
+});
+const ray = new T.Raycaster();
+let down, prev;
+canvas.onpointerdown = (e) => {
+  down = prev = [e.clientX, e.clientY];
+};
+canvas.onpointermove = (e) => {
+  if (onStage && prev) {
+    spin -= (e.clientX - prev[0]) * 0.009;
+    prev = [e.clientX, e.clientY];
+    return;
+  }
+  if (!prev || view !== 2) return;
+  yaw -= (e.clientX - prev[0]) * 0.005;
+  pitch = T.MathUtils.clamp(pitch - (e.clientY - prev[1]) * 0.005, -1.35, 1.35);
+  prev = [e.clientX, e.clientY];
+};
+canvas.onpointerup = (e) => {
+  prev = null;
+  if (onStage || view === 2) return;
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+  ray.setFromCamera(
+    new T.Vector2(
+      (e.clientX / innerWidth) * 2 - 1,
+      1 - (e.clientY / innerHeight) * 2,
+    ),
+    cam,
+  );
+  let q = ray.ray.intersectPlane(
+    new T.Plane(V(0, 1, 0), floor === 2 ? -4.53 : -0.15),
+    V(),
+  );
+  if (!q) return;
+  if (floor !== 2 && ground(q.x, q.z, 0) > 0.8)
+    q = ray.ray.intersectPlane(new T.Plane(V(0, 1, 0), -0.93), V()) || q;
+  if (placing) {
+    place(kind, q.x, q.z, chosen);
+    return;
+  }
+  if (editing || mode === 2) {
+    let hit = ray.intersectObjects(
+      items.filter((m) => m.visible),
+      true,
+    )[0];
+    if (hit) {
+      chosen = items.indexOf(hit.object.parent);
+      return show(3);
+    }
+  }
+  let hit = ray.intersectObjects(
+    folk.filter((a) => a.p.visible).map((a) => a.p),
+    true,
+  )[0];
+  if (hit) {
+    who = folk.findIndex((a) => a.p.getObjectById(hit.object.id));
+    return show(1);
+  }
+  if (mode === 0) {
+    const object = ray.intersectObjects(
+      items.filter((m) => m.visible),
+      true,
+    )[0];
+    if (object) {
+      let idx = items.indexOf(object.object.parent);
+      if (travel.options.some((a) => a.key === "user" + idx)) {
+        useItem(names[who], "user" + idx);
+        return;
+      }
+    }
+  }
+  if (mode === 0 && Math.abs(q.x) < 29 && Math.abs(q.z) < 24) {
+    let l = floor === 2 && upstairs(q.x, q.z);
+    if (
+      !message(
+        travel.request(
+          who,
+          travel.walkers[who].place,
+          null,
+          point(q.x, q.z, +l),
+        ),
+      )
+    )
+      return;
+    toast(names[who] + " · 前往选定位置");
+  }
+};
+onkeydown = (e) => keys.add(e.key.toLowerCase());
+onkeyup = (e) => keys.delete(e.key.toLowerCase());
+onblur = () => keys.clear();
+$("#move").onpointerdown = (e) => {
+  let el = e.target as HTMLElement;
+  if (el.dataset.a === "key") {
+    el.setPointerCapture(e.pointerId);
+    keys.add("wasd"[+el.dataset.i]);
+  }
+};
+$("#move").onpointerup = $("#move").onpointercancel = () => keys.clear();
+let nextHud = 0;
+let last = performance.now(),
+  elapsed = 0,
+  count = 0,
+  time = 0;
+function loop(now) {
+  if (document.hidden) {
+    requestAnimationFrame(loop);
+    return;
+  }
+  let real = Math.min(10, (now - last) / 1000),
+    dt = Math.min(0.12, real);
+  last = now;
+  if (onStage) {
+    if (!paused) stageClock += Math.min(real, 0.16) * tempo;
+    theater.frame(
+      stageClock,
+      showAct,
+      cam.aspect,
+      spin,
+      zoom *
+        (solo < 0
+          ? Math.min(1, 0.82 + Math.abs(cam.aspect - 1.5) * 0.25)
+          : 0.79),
+      solo,
+    );
+    renderer.render(theater.scene, theater.cam);
+    requestAnimationFrame(loop);
+    return;
+  }
+  time += dt;
+  elapsed += real;
+  count++;
+  if (elapsed >= 4) {
+    if (count / elapsed < 23 && rate > 0.8) {
+      rate = Math.max(0.8, rate - 0.12);
+      renderer.setPixelRatio(
+        Math.max(1, Math.min(devicePixelRatio, 1.65) * rate),
+      );
+    }
+    elapsed = count = 0;
+    climate();
+    statusLine();
+  }
+  folk.forEach((a, i) => (travel.walkers[i].hold = a.gesture >= 0));
+  travel.tick(real, openness);
+  if (now > nextHud) {
+    refreshHud();
+    nextHud = now + 180;
+  }
+  if (travel.notice) {
+    toast(travel.notice);
+    travel.notice = "";
+  }
+  folk.forEach((a, i) => {
+    let w = travel.walkers[i],
+      u = a.p.position,
+      q = w.actual;
+    u.set(q.x, q.y, q.z);
+    a.p.rotation.y = w.heading;
+    a.p.visible = !(floor === 1 && u.y > 3.2);
+    let k = a.gesture >= 0 ? a.gesture : w.walk ? 1 : 0;
+    if (a.cycle !== k) {
+      a.cycle = k;
+      a.clock = 0;
+    }
+    a.clock += Math.min(real, 0.16);
+    a.pose(
+      k,
+      k === 1 && a.gesture < 0 ? (w.stride / 0.78) % 1 : a.clock % lengths[k],
+    );
+    let co = Math.cos(w.heading),
+      si = Math.sin(w.heading);
+    a.contact(
+      w.active?.mode || "",
+      w.blend,
+      time + i * 0.36,
+      (x, z) => {
+        let px = w.pos.x + co * x + si * z,
+          pz = w.pos.z - si * x + co * z;
+        return (
+          height(point(px, pz, +(w.pos.l && !stairs(px, pz))), true) -
+          height(w.pos)
+        );
+      },
+      w.walk,
+    );
+    const joint = travel.rhythm.joint;
+    if ([0, 1, 2, 3].includes(joint) && !w.hold) {
+      const cycle = (travel.rhythm.jointTime + 11.2 - i * 0.55) % 12;
+      const turn = cycle < 4 ? Math.pow(Math.sin((Math.PI * cycle) / 4), 2) : 0;
+      a.glance((i ? -1 : 1) * (joint === 0 ? 1 : -1) * turn, cycle);
+    }
+    if (a.gesture >= 0 && a.clock >= lengths[k]) a.gesture = -1;
+    for (let f of a.fuzz)
+      f.visible = view === 1 || cam.position.distanceTo(u) < 18;
+    let line = lines[i];
+    line.visible = guides && w.route.length > 0 && view !== 2;
+    if (line.visible && line.userData.next !== w.route[0]) {
+      line.userData.next = w.route[0];
+      line.geometry.dispose();
+      line.geometry = new T.BufferGeometry().setFromPoints(
+        w.route.map((q) => V(q.x, height(q) + 0.08, q.z)),
+      );
+      line.computeLineDistances();
+    }
+  });
+  physics?.tick(dt * v.speed, folk);
+  animateEstate(
+    time,
+    dt,
+    folk,
+    cam.position.length(),
+    v.door,
+    view === 2 ? eye : null,
+  );
+  fish.forEach((p, i) => {
+    let a = time * 0.36 + i * 0.8;
+    p.position.set(
+      -6 + Math.sin(a) * (4.8 + i * 0.26),
+      0.201,
+      7 + Math.cos(a) * 3.55,
+    );
+    p.rotation.y = Math.atan2(3 * Math.cos(a), -1.38 * Math.sin(a));
+    let t = (time * 0.45 + i * 0.126) % 1;
+    mist[i].position.set(
+      -16 + Math.sin(i * 5) * 2.52,
+      0.81 + t * 1.7,
+      -8.2 + Math.cos(i * 5) * 1.81,
+    );
+    mist[i].scale.setScalar(0.08 + Math.sin(t * Math.PI) * 0.51);
+  });
+  if (flakes.visible) {
+    for (let i = 1; i < dust.length; i += 3) {
+      dust[i] -= dt * (v.weather === 1 ? 8 : 0.68);
+      if (dust[i] < 0) dust[i] = 11;
+    }
+    flakes.geometry.attributes.position.needsUpdate = true;
+  }
+  if (view === 1) {
+    let u = folk[who].p.position.clone();
+    let dist = folk[0].p.position.distanceTo(folk[1].p.position);
+    let joint =
+      paired &&
+      dist < 5 &&
+      Math.abs(folk[0].p.position.y - folk[1].p.position.y) < 1.5;
+    if (joint) u.lerp(folk[1 - who].p.position, 0.5);
+    let w = travel.walkers[who];
+    levelsIf(
+      u.y > 3.1 || w.pos.l
+        ? 2
+        : wingAt(u.x, u.z, 1.4) >= 0 ||
+            covered(u.x, u.z) ||
+            (u.z < -0.5 && u.x > -9)
+          ? 1
+          : 0,
+    );
+    let zoom = Math.max(1, (joint ? (dist + 1.9) / 3 : 0.77) / cam.aspect);
+    let offset = V(
+      0.38,
+      w.active?.mode === "lie" ? 6.7 : 3.31,
+      7.4,
+    ).multiplyScalar(zoom);
+    if (w.active?.mode === "type")
+      offset.set(2.2, 3.75, 6.7).multiplyScalar(zoom);
+    if (w.active?.key.startsWith("matcha"))
+      offset.set(1, 2.83, 7.7).multiplyScalar(zoom);
+    if (w.active?.key.startsWith("hinoki"))
+      offset.set(1.6, 3.37, 8.3).multiplyScalar(zoom);
+    if (w.active?.mode === "eat") {
+      const spin = w.blend * 2.91;
+      offset
+        .set(
+          7 * Math.sin(spin),
+          3.3 + 1.6 * Math.sin(w.blend * Math.PI),
+          7 * Math.cos(spin),
+        )
+        .multiplyScalar(zoom);
+    }
+    if (w.active?.key.startsWith("film"))
+      offset.set(0.5, 2.54, 6.5).multiplyScalar(zoom);
+    let target = u.clone().add(offset);
+    if (w.active?.key.startsWith("film")) u.z -= 1.05 * w.blend;
+    if (keepFocus) cam.position.copy(target);
+    else cam.position.lerp(target, Math.min(1, dt * 9));
+    keepFocus = false;
+    cam.lookAt(u.x, u.y + (w.active?.mode === "lie" ? 0.21 : 0.84), u.z);
+  } else if (view === 2) {
+    let x = +keys.has("d") - +keys.has("a"),
+      z = +keys.has("s") - +keys.has("w");
+    let delta = V(x, 0, z)
+      .applyAxisAngle(V(0, 1, 0), yaw)
+      .multiplyScalar(dt * 3);
+    for (let k = 0; k < 4; k++)
+      for (let axis of ["x", "z"]) {
+        const step = travel.plan.step(
+          point(eye.x, eye.z, eyeLevel),
+          eye.x + (axis === "x" ? delta.x / 4 : 0),
+          eye.z + (axis === "z" ? delta.z / 4 : 0),
+        );
+        if (
+          !step ||
+          (!step.l &&
+            Math.abs(step.z + 5) < 0.54 &&
+            Math.abs(step.x - 4) < 1.33 &&
+            openness < 0.82)
+        )
+          continue;
+        eyeLevel = step.l;
+        eye.set(step.x, height(step) + 1.54, step.z);
+      }
+    cam.position.copy(eye);
+    cam.rotation.set(pitch, yaw, 0, "YXZ");
+  } else if (view === 3) {
+    let d = Math.max(80, 99 / cam.aspect);
+    cam.position.set(
+      Math.sin(time * 0.12) * d,
+      d * 0.46,
+      Math.cos(time * 0.12) * d,
+    );
+    cam.lookAt(0, 1.7, 0);
+  } else control.update();
+  details(travel, time, dt);
+  westLight.intensity = lights[13].intensity;
+  const focus =
+    view === 1
+      ? travel.walkers[who].actual
+      : view === 2
+        ? eye
+        : view === 3
+          ? { x: -6, y: 1, z: 7 }
+          : control.target;
+  sound.update(travel, focus, time);
+  projectFilm(
+    time,
+    travel.walkers.some((w) => w.active?.key.startsWith("film")),
+  );
+  laundry.visible = !(
+    floor === 1 &&
+    ((view === 1 &&
+      folk[who].p.position.z < -8.2 &&
+      folk[who].p.position.x < -3.7) ||
+      (!view && control.target.z < -8.2 && control.target.x < -4))
+  );
+  pendants.visible = !(
+    view === 1 ||
+    (!view && floor === 1 && cam.position.distanceTo(control.target) < 16)
+  );
+  for (let a of folk) a.p.visible = !(floor === 1 && a.p.position.y > 3.2);
+  pavilionFront.visible = galleryHigh.visible =
+    view === 2 || (floor === 0 && view !== 1);
+  renderer.render(scene, cam);
+  requestAnimationFrame(loop);
+}
+function levelsIf(n) {
+  if (n !== floor) levels(n);
+}
+async function init() {
+  try {
+    db = await new Promise((res, rej) => {
+      let req = indexedDB.open("QitingEstate3", 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("world");
+      req.onsuccess = () => res(req.result);
+      req.onerror = rej;
+    });
+  } catch {}
+  await restore(1);
+  if (location.hash.includes("studio")) openStage(-1);
+  ready.length && Promise.all(ready).then(shadow);
+  connect(
+    () => ({
+      ...v,
+      positions: folk.map((a) => a.p.position.toArray()),
+      sites,
+      kinds,
+      source: "simulation",
+      modes,
+      scenes,
+      release: "3.3",
+      audio: sound.state(),
+      lighting: lights.map((l, i) => ({
+        zone: zones[i],
+        intensity: l.intensity,
+      })),
+      activity: travel.rhythm.label,
+      travel: travel.state(),
+      interactions: travel.options,
+      shared,
+      balls: physics?.props.length || 0,
+      moves,
+    }),
+    send,
+    (name, x, z) =>
+      kinds.includes(name) &&
+      Number.isFinite(x + z) &&
+      confirm("Muse 提议在 " + x + ", " + z + " 放置" + name + "，允许？") &&
+      place(kinds.indexOf(name), x, z),
+    (name, move) => perform(name, moves.indexOf(move)),
+    useItem,
+    together,
+    (key: string) => setMode(modes.indexOf(key)),
+    (key: string) => setScene(scenes.indexOf(key)),
+  );
+  setInterval(() => {
+    if (!document.hidden) store();
+  }, 15000);
+  onpagehide = () => store();
+  let hidden = 0;
+  document.onvisibilitychange = () => {
+    sound.hide(document.hidden);
+    if (document.hidden) {
+      hidden = Date.now();
+      store();
+    } else if (hidden) {
+      if (Date.now() - hidden > 60000 && v.speed && v.routine.mode !== 2) {
+        simulate(v, (Date.now() - hidden) / 1000);
+        for (let p of v.people) delete (p as any).location;
+        actors();
+      }
+      hidden = 0;
+      last = performance.now();
+    }
+  };
+  requestAnimationFrame(loop);
+}
+function tour(i) {
+  home();
+  if (i === 0) {
+    levels(0);
+    return;
+  }
+  let [x, y, z, dx, dy, dz, n] = [
+    [0, 0, 0, 0, 0, 0, 0],
+    [6, 0.9, -7, 0, 31, 18, 1],
+    [6, 4.5, -8, 0, 28, 15, 2],
+    [-16, 1, -8, 3, 12, 14, 0],
+    [-6, 0.5, 6, -11, 8, 17, 0],
+    [0, 2.3, -9, 2, 5, 13, 1],
+    [11, 2, -10, -1, 4, 10, 1],
+    [-0.7, 5.5, -11.5, 0, 6, 11, 2],
+    [12, 5.5, -11.5, 0, 6, 11, 2],
+    [0, 1.2, 0, -25, 68, 81, 0],
+    [12, 2, -2, 2, 6, 10, 1],
+    [-6.7, 2.3, -11.55, 0.3, 4, 9, 1],
+    [22, 1.4, -6, 3.25, 5.4, 11.7, 1],
+    [12, 1.4, 9.5, 1, 5, 12, 1],
+    [-20, 1.2, 5, 2, 7, 14, 1],
+    [14, 1.35, 4.55, 8.83, 0.53, 0.07, 0],
+  ][i];
+  levels(n);
+  control.target.set(x, y, z);
+  cam.position
+    .copy(control.target)
+    .add(
+      V(dx, dy, dz).multiplyScalar(
+        i === 15 ? 1 : Math.max(1, (i === 9 ? 1.69 : 1.43) / cam.aspect),
+      ),
+    );
+  control.update();
+}
+
+$("#tour").innerHTML = [0, 12, 13, 14, 15, 5, 6, 10, 7, 8, 11, 4, 3, 9]
+  .map((j, i) =>
+    btn(
+      [
+        "主宅",
+        "工作室",
+        "茶室",
+        "温泉馆",
+        "连廊",
+        "客厅",
+        "厨房",
+        "和室",
+        "Mochi",
+        "Pochi",
+        "影院",
+        "木桥",
+        "温泉",
+        "全园",
+      ][i],
+      "tour",
+      j,
+    ),
+  )
+  .join("");
+let onStage = false,
+  theater: ReturnType<typeof studio>,
+  showAct = -1,
+  stageClock = 0,
+  paused = false,
+  tempo = 1,
+  spin = 0,
+  zoom = 1,
+  solo = -1;
+function perform(name, k) {
+  const i = names.indexOf(name);
+  if (i < 0 || !Number.isInteger(k) || !moves[k]) return false;
+  if (onStage || k === 7) {
+    openStage(k === 7 ? -1 : i);
+    showAct = k;
+    drawStage();
+    return true;
+  }
+  who = i;
+  if (travel.walkers[i].active) travel.stop(i);
+  let actor = folk[i];
+  actor.clock = 0;
+  actor.gesture = k;
+  home();
+  view = 1;
+  control.enabled = false;
+  return true;
+}
+function openStage(i) {
+  if (!theater) theater = studio(innerWidth < 600 ? 0.72 : 1.06);
+  show(-1);
+  control.enabled = false;
+  onStage = true;
+  solo = i;
+  showAct = -1;
+  spin = 0;
+  zoom = 1;
+  paused = false;
+  tempo = 1;
+  stageClock = 0;
+  document.body.classList.add("studio");
+  drawStage();
+}
+function drawStage() {
+  $("#cast").innerHTML = choices(["双人", ...names], "cast", solo + 1);
+  $("#actions").innerHTML = choices(["连播", ...moves], "play", showAct + 1);
+  $("#tools").innerHTML =
+    btn(paused ? "继续" : "暂停", "pause") +
+    btn(tempo === 1 ? "慢放" : "原速", "slow") +
+    btn("−", "less") +
+    btn("＋", "more") +
+    btn("正面", "front");
+}
+$("#launch").onclick = () => openStage(-1);
+$("#stage").onclick = (e) => {
+  let el = (e.target as HTMLElement).closest("button");
+  if (!el) return;
+  let i = Number(el.dataset.i);
+  switch (el.dataset.a) {
+    case "garden":
+      document.body.classList.remove("studio");
+      onStage = false;
+      home();
+      levels(0);
+      toast("点选 Mochi 或 Pochi 查看动作");
+      return;
+    case "cast":
+      solo = i - 1;
+      if (solo !== -1 && showAct === 7) showAct = 0;
+      spin = 0;
+      zoom = 1;
+      break;
+    case "play":
+      showAct = i - 1;
+      if (showAct === 7) solo = -1;
+      stageClock = 0;
+      paused = false;
+      break;
+    case "pause":
+      paused = !paused;
+      break;
+    case "front":
+      spin = 0;
+      zoom = 1;
+      break;
+    case "slow":
+      tempo = tempo === 1 ? 0.45 : 1;
+      break;
+    case "less":
+      zoom = Math.max(0.65, zoom - 0.15);
+      break;
+    case "more":
+      zoom = Math.min(1.85, zoom + 0.15);
+      break;
+  }
+  drawStage();
+};
+init();

@@ -1,0 +1,69 @@
+name: Qiting Patrol
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: patrol-main
+  cancel-in-progress: false
+jobs:
+  patrol:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      results: ${{ steps.report.outputs.results }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright-core install --with-deps chromium
+      - run: echo "CHROME=$(node -p "require('playwright-core').chromium.executablePath()")" >> "$GITHUB_ENV"
+      - name: Source tests
+        id: source
+        continue-on-error: true
+        run: bash ops/qa.sh
+      - name: Online smoke
+        id: online
+        continue-on-error: true
+        env:
+          QITING_LIVE_URL: ${{ vars.QITING_LIVE_URL }}
+        run: node ops/online.cjs
+      - name: Summarize
+        id: report
+        if: always()
+        run: python3 ops/report.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: patrol-${{ github.run_id }}
+          path: artifacts/
+          retention-days: 7
+  triage:
+    needs: patrol
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Update Issues (trusted main only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PATROL_RESULTS: ${{ needs.patrol.outputs.results }}
+        run: python3 ops/triage.py
+      - name: Preserve failing status
+        env:
+          PATROL_RESULTS: ${{ needs.patrol.outputs.results }}
+          PATROL_JOB: ${{ needs.patrol.result }}
+        run: python3 -c 'import os,json,sys; sys.exit(0 if os.environ["PATROL_JOB"]=="success" and all(x["status"]=="pass" for x in json.loads(os.environ["PATROL_RESULTS"] or "[]")) else 1)'

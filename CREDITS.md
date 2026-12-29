@@ -1,0 +1,18 @@
+# 材质与许可
+
+项目使用 Poly Haven 提供的 CC0 1.0 材质。每项均保留 1024 × 1024 JPG 格式的 Diffuse、Normal GL 和 Roughness 三张原始贴图。网页中调整了重复比例、法线强度和底色。GLB 导出器合并了部分纹理通道。
+
+| 资源 | 用途 | 资产页 |
+|---|---|---|
+| Wood Floor | 主宅、木平台、部分家具 | https://polyhaven.com/a/wood_floor |
+| Plastered Wall 02 | 灰泥墙和台面 | https://polyhaven.com/a/plastered_wall_02 |
+| Stone Wall 02 | 建筑基座、围墙和背景墙 | https://polyhaven.com/a/stone_wall_02 |
+| Rocky Terrain 02 | 湖岸及温泉岩石 | https://polyhaven.com/a/rocky_terrain_02 |
+
+[Poly Haven 资产许可](https://polyhaven.com/license) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+
+角色沿用用户提供形象制作的栖庭双人版模型，建筑及内置陈设由本项目程序化建模。Three.js 与 fflate 许可见工程根目录的对应文本文件。未使用付费美术资源。
+
+抛球使用 [Rapier 3D Compat 0.17.3](https://www.npmjs.com/package/@dimforge/rapier3d-compat/v/0.17.3)，采用 Apache-2.0 许可，见 RAPIER-LICENSE.txt。影院的无声山景由 src/cinema.ts 在本地绘制。
+
+3.2 新增原创器乐《湖畔暮色》和泉水环境声，使用 OpenAI Sound 生成。网页使用经响度调整或截取的 MP3 版本。雨、风、脚步与键盘声由 Web Audio 在运行时合成。音频仅在用户选择开启后播放。
