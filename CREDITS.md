@@ -1,5 +1,7 @@
 # 材质与许可
 
+4.3 的镜面投影与斜裁剪实现参考项目已安装的 Three.js examples/jsm/objects/Reflector.js，遵循随包的 THREE-LICENSE.txt。雨丝、湿痕、窗光、室内散射与近岸叶片使用本地着色器和既有素材。没有引入新的外部贴图或音乐。网页特效未烘焙进随包的 GLB 与 Blender 资产。
+
 项目使用 Poly Haven 提供的 CC0 1.0 材质。每项均保留 1024 × 1024 JPG 格式的 Diffuse、Normal GL 和 Roughness 三张原始贴图。网页中调整了重复比例、法线强度和底色。GLB 导出器合并了部分纹理通道。
 
 | 资源 | 用途 | 资产页 |

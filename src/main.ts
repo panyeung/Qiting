@@ -1,3 +1,5 @@
+import { precipitation } from "./weather";
+import { lakeMirror } from "./pond-mirror";
 import { filmDialog } from "./film-dialog";
 import { storyboard } from "./storyboard";
 import { veranda } from "./veranda";
@@ -41,6 +43,7 @@ import {
 } from "./nav";
 import { playground, Playground } from "./physics";
 import {
+  pond,
   animateEstate,
   lighting,
   ready,
@@ -127,7 +130,7 @@ const projectFilm = projection(base);
 const control = new OrbitControls(cam, canvas);
 control.disconnect();
 const rig = new Rig(cam, control.target);
-const release = "4.2.0";
+const release = "4.3.0";
 
 control.maxPolarAngle = 1.52;
 control.minDistance = 3;
@@ -162,8 +165,10 @@ sun.shadow.normalBias = 0.024;
 sun.shadow.bias = -0.00015;
 const shadow = () => (renderer.shadowMap.needsUpdate = true);
 const lens = new Lens();
+const mirror = lakeMirror(renderer, scene, pond);
 const display = displayController(renderer, lens, sun);
 canvas.addEventListener("webglcontextrestored", () => {
+  mirror.release();
   stillStamp = "";
   shadow();
   last = performance.now();
@@ -183,8 +188,12 @@ for (let i = 0; i < 8; i++) {
   fish.push(p);
   mist.push(puff);
 }
+const lampColor = [
+  0xffc88b, 0xffdbad, 0xffb06a, 0xffc285, 0xffce91, 0xffcc91, 0xffca9c,
+  0xffbe83, 0xffac6c, 0xffb575, 0xffdfb3, 0xffac5c, 0xffbc81, 0xffb864,
+];
 for (let [x, z, y] of roomPoints) {
-  const l = new T.PointLight(0xffb574, 0, 7.4);
+  const l = new T.PointLight(lampColor[lights.length], 0, 7.4);
   l.position.set(x, y, z);
   lights.push(l);
 }
@@ -204,22 +213,21 @@ function updateLights(at: { x: number; y: number; z: number }) {
   localLights.forEach((p, i) => {
     const source = illumination[i];
     p.position.copy(source.position);
+    p.color.copy(source.color);
     p.distance = source.distance;
     p.intensity = source.intensity;
   });
 }
 const details = homeDetails(lights),
   sound = new Soundscape();
-let dust = new Float32Array(480 * 3);
-for (let i = 0; i < dust.length; i++) dust[i] = rand() * 44 - 22;
-const flakes = new T.Points(
-  new T.BufferGeometry().setAttribute(
-    "position",
-    new T.BufferAttribute(dust, 3),
-  ),
-  new T.PointsMaterial({ color: 0xffc6cb, size: 0.12 }),
-);
-scene.add(flakes);
+const weatherField = precipitation(scene, rand);
+const lakeShots = [
+  { title: "池畔夕照", season: 1, weather: 0, hour: 17, shot: 16 },
+  { title: "听雨望桥", season: 2, weather: 1, hour: 13, shot: 17 },
+  { title: "雪夜茶灯", season: 4, weather: 2, hour: 21, shot: 18 },
+  { title: "秋晨暖窗", season: 3, weather: 0, hour: 7, shot: 19 },
+];
+
 let yaw = 0,
   eye = V(2, 1.65, 6),
   pitch = 0,
@@ -756,9 +764,18 @@ function climate() {
     season = v.season || Math.floor(((date.getMonth() + 10) % 12) / 3) + 1;
   document.body.classList.toggle("night", night);
   scene.environmentIntensity = night ? 0.12 : late ? 0.18 : 0.23;
-  sky.intensity = night ? 0.88 : 1.49;
-  sky.color.set(night ? 0xadbff9 : 0xfffaef);
-  sun.intensity = night ? 0.7 : v.weather === 1 ? 1 : 2.13;
+  sky.intensity = night ? 0.79 : v.weather === 1 ? 1.15 : late ? 1.12 : 1.49;
+  sky.groundColor.set(night ? 0x726e81 : late ? 0xd69e84 : 0xe4d8ce);
+  sky.color.set(
+    night ? 0xadbff9 : v.weather === 1 ? 0xc1d9ed : late ? 0xffedd8 : 0xfffaef,
+  );
+  sun.intensity = night
+    ? 0.62
+    : v.weather === 1
+      ? 0.76
+      : v.weather === 2
+        ? 1.35
+        : 2.13;
   sun.color.set(night ? 0xc4d6ff : late ? 0xffad68 : 0xffedd6);
   const target = lightingPlan(
     v,
@@ -773,17 +790,7 @@ function climate() {
     shadow();
   }
   lighting(night, late, season);
-  flakes.visible = !!v.weather || season !== 2;
-  flakes.material.color.set(
-    v.weather === 1
-      ? 0x9ec7dc
-      : v.weather === 2 || season === 4
-        ? 0xffffff
-        : season === 3
-          ? 0xff983b
-          : 0xffa4b8,
-  );
-  flakes.material.size = v.weather === 1 ? 0.056 : 0.115;
+  weatherField.climate(v.weather, season, night);
   $("#time").textContent =
     ["", "春", "夏", "秋", "冬"][season] +
     " · " +
@@ -953,6 +960,8 @@ function show(n) {
         choices(["晴", "雨", "雪"], "weather", v.weather) +
         "<hr>" +
         choices(["自动", "春", "夏", "秋", "冬"], "season", v.season) +
+        "<hr>湖光入室 · 切换机位、季节和天气<br>" +
+        lakeShots.map((s, i) => btn(s.title, "lakeside", i)).join("") +
         "<hr>玄关推拉门<br>" +
         choices(["感应", "常开", "常闭"], "door", v.door) +
         "<hr>区域照明 · 点按切换<br>" +
@@ -1144,6 +1153,17 @@ document.addEventListener("click", async (e) => {
     i = Number(el.dataset.i),
     t = v.items[chosen],
     p = v.people[who];
+  if (a === "lakeside" && lakeShots[i]) {
+    const shot = lakeShots[i];
+    v.hour = shot.hour;
+    v.season = shot.season;
+    v.weather = shot.weather;
+    tour(shot.shot);
+    climate();
+    store();
+    show(-1);
+    return;
+  }
   if (a === "tour") {
     tour(i);
     show(-1);
@@ -2138,6 +2158,8 @@ function snapshot(ultra = false) {
                 camera.aspect,
             ),
         );
+      camera.updateProjectionMatrix();
+      if (!outdoors) mirror.render(camera, budget.tier, true);
       for (let y = 0; y < out.height; y += h)
         for (let x = 0; x < out.width; x += w) {
           camera.setViewOffset(
@@ -2943,13 +2965,7 @@ function drawWorld(now: number) {
     mist[i].material.rotation = t + i * 0.61;
     mist[i].scale.setScalar(0.6 + t * (v.season === 4 ? 2.1 : 1.62));
   });
-  if (flakes.visible) {
-    for (let i = 1; i < dust.length; i += 3) {
-      dust[i] -= dt * (v.weather === 1 ? 8 : 0.68);
-      if (dust[i] < 0) dust[i] = 11;
-    }
-    flakes.geometry.attributes.position.needsUpdate = true;
-  }
+  weatherField.tick(time, budget.tier);
   direct(now, dt);
   if (!locked && !(director.active && director.style === 3)) {
     renderRig(dt);
@@ -2975,6 +2991,26 @@ function drawWorld(now: number) {
           ? { x: -6, y: 1, z: 7 }
           : control.target;
   updateLights(focus);
+  lens.roomLight.set(0, 0, 0, 0);
+  if (budget.tier && focus.y < 4.42) {
+    const wing = wingAt(focus.x, focus.z);
+    if (wing === 0 || wing === 1) {
+      const watts = lights[10 + wing].intensity;
+      lens.roomLight.set(wing === 1 ? 2 : 3, 0, 0, 0.036 * Math.sqrt(watts));
+    } else if (
+      !v.weather &&
+      !document.body.classList.contains("night") &&
+      Math.abs(focus.x - 12) < 4 &&
+      Math.abs(focus.z + 2.5) < 2.5
+    ) {
+      lens.roomLight.set(
+        1,
+        sun.position.x / sun.position.z,
+        sun.position.y / sun.position.z,
+        0.063,
+      );
+    }
+  }
   sound.update(travel, focus, time);
   projectFilm(
     time,
@@ -3001,6 +3037,8 @@ function drawWorld(now: number) {
     );
   }
   autofocus(dt);
+  if (display.report().ready)
+    mirror.render(cam, budget.tier, false, budget.slow > 90);
   lens.render(renderer, scene, cam);
 }
 function levelsIf(n) {
@@ -3115,6 +3153,7 @@ async function init() {
       },
       island: outdoors ? island.read() : { active: false },
       audio: sound.state(),
+      lake: mirror.report(),
       lighting: lights.map((l, i) => ({
         zone: zones[i],
         intensity: l.intensity,
@@ -3205,14 +3244,22 @@ function tour(i) {
     [12, 1.4, 9.5, 1, 5, 12, 1],
     [-20, 1.2, 5, 2, 7, 14, 1],
     [14, 1.35, 4.55, 8.83, 0.53, 0.07, 0],
+    [1.12, 1.06, -1, -2.81, 0.56, 10.86, 0],
+    [-6, 1.05, 6.65, 7.42, 0.86, 2.84, 0],
+    [12, 1.46, 8.34, 0.43, 1.78, 9.4, 1],
+    [11.65, 2.1, -1.59, -6.35, 1.18, 4.32, 0],
   ][i];
   levels(n);
+  if (i >= 16) {
+    cam.fov = [44, 31, 29, 35][i - 16] + (cam.aspect < 1 ? 12 : 0);
+    cam.updateProjectionMatrix();
+  }
   control.target.set(x, y, z);
   cam.position
     .copy(control.target)
     .add(
       V(dx, dy, dz).multiplyScalar(
-        i === 15 ? 1 : Math.max(1, (i === 9 ? 1.69 : 1.43) / cam.aspect),
+        i >= 15 ? 1 : Math.max(1, (i === 9 ? 1.69 : 1.43) / cam.aspect),
       ),
     );
   control.update();
@@ -3252,7 +3299,8 @@ film = filmDialog({
     if (display.isLost() || !board.active()) throw Error("display unavailable");
     terrace.lens.release();
     renderer.setDrawingBufferSize(width, height, 1);
-    if (canvas.width !== width || canvas.height !== height) throw Error("canvas size");
+    if (canvas.width !== width || canvas.height !== height)
+      throw Error("canvas size");
   },
   draw(list, seconds, { width, height }) {
     const gl = renderer.getContext();
@@ -3260,9 +3308,13 @@ film = filmDialog({
       gl.isContextLost() ||
       gl.drawingBufferWidth !== width ||
       gl.drawingBufferHeight !== height
-    ) throw Error("drawing buffer unavailable");
+    )
+      throw Error("drawing buffer unavailable");
     terrace.pose(
-      list, seconds, width / height, false,
+      list,
+      seconds,
+      width / height,
+      false,
       Math.min(width, height) >= 720 && !boot.mobile,
     );
     terrace.lens.render(renderer, theater.scene, theater.cam);

@@ -1,3 +1,4 @@
+import { finish as finishSurface } from "./weather";
 import { furnish } from "./pavilions";
 import {
   timber,
@@ -88,11 +89,16 @@ const glass = new T.MeshPhysicalMaterial({
   side: T.DoubleSide,
   depthWrite: false,
 });
+finishSurface(stone, "stone");
+finishSurface(oak, "oak");
+finishSurface(plaster, "plaster");
+finishSurface(glass, "glass");
 const bulb = new T.MeshStandardMaterial({
   color: 0xffeac5,
   emissive: 0xffb752,
   emissiveIntensity: 0.85,
 });
+export let pond: T.Mesh;
 const water = new T.MeshStandardMaterial({
   color: 0x338d8c,
   roughness: 0.18,
@@ -290,10 +296,12 @@ tree(20.1, 17.9, 6.2);
 tree(-23, -1, 5.3, 2);
 tree(-10, 19, 5);
 tree(2, -21, 6.5);
+const shoreline = group(g);
+shoreline.name = "Waterfront planting";
 function shrub(x, z, w) {
   if (covered(x, z) || wingAt(x, z, 1.4) >= 0) return;
   shape(
-    g,
+    Math.abs(x + 6) < 9 && Math.abs(z - 7) < 6 ? shoreline : g,
     leaf,
     x,
     w * 0.28,
@@ -1164,6 +1172,7 @@ for (let [parent, byMaterial] of batches)
   for (let [mat, geos] of byMaterial) {
     let mesh = new T.Mesh(mergeGeometries(geos), mat || regular);
     parent.add(mesh);
+    if (mat === water) pond = mesh;
     mesh.castShadow = mat !== glass && mat !== bulb && mat !== water;
     mesh.receiveShadow = true;
     mesh.name = parent.name + "_" + (mat?.name || "detail");

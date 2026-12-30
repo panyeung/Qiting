@@ -98,12 +98,12 @@ const { chromium } = require("playwright-core");
         other.islandGarden,
       ];
     });
-    assert.deepEqual(result, ["4.2.0", 73, seed, 2, 29, 1, 3]);
+    assert.deepEqual(result, ["4.3.0", 73, seed, 2, 29, 1, 3]);
     assert.deepEqual(errors, []);
     console.log(
       "Same-origin " +
         (process.argv[3] || "3.7.0") +
-        " → 4.2 world, settings, backup and adjacent slot OK",
+        " → 4.3 world, settings, backup and adjacent slot OK",
     );
   } finally {
     await b.close();
