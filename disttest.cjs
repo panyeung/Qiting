@@ -69,6 +69,34 @@ server.listen(0, "127.0.0.1", async () => {
       polling: 250,
     });
     console.log("Offline OK + both sound channels");
+    await p.evaluate(() => {
+      location.hash = "island";
+    });
+    await p.reload();
+    await p.waitForFunction(() => window.MuseBridge?.read().island.active);
+    await p.evaluate(() => document.querySelector('[data-stop="4"]').click());
+    await p.waitForFunction(() => MuseBridge.read().island.loaded > 0);
+    const coast = await p.evaluate(() => {
+      const canvas = document.querySelector("main canvas");
+      const gl = canvas.getContext("webgl2");
+      const pixels = new Uint8Array(64 * 64 * 4);
+      gl.readPixels(
+        canvas.width / 2 - 32,
+        canvas.height / 2 - 32,
+        64,
+        64,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        pixels,
+      );
+      return [
+        MuseBridge.read().island.station,
+        new Set(new Uint32Array(pixels.buffer)).size,
+      ];
+    });
+    assert.equal(coast[0], "海岸");
+    assert(coast[1] > 12, "offline coast did not render");
+    console.log("Offline #island + 3D coast OK", coast);
   } finally {
     await b.close();
     server.close();

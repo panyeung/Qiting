@@ -78,13 +78,14 @@ export function start() {
     })),
   };
 }
-export type State = ReturnType<typeof start>;
+export type State = ReturnType<typeof start> & { islandGarden?: number };
 export function valid(v): v is State {
   const num = (n, a, b) => Number.isFinite(n) && n >= a && n <= b,
     idx = (n, b) => Number.isInteger(n) && num(n, 0, b),
     color = (x) => typeof x === "string" && /^#[a-f0-9]{6}$/i.test(x);
   return (
     v?.version === 3 &&
+    (v.islandGarden === undefined || idx(v.islandGarden, 3)) &&
     num(v.stamp, 0, 1e14) &&
     idx(v.door, 2) &&
     Array.isArray(v.lamps) &&

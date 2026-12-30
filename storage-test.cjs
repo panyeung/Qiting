@@ -29,13 +29,13 @@ async function check(mode) {
         });
         const tx = db.transaction("world", "readwrite");
         const store = tx.objectStore("world");
-        const req = store.get(201);
+        const req = store.get(301);
         req.onsuccess = () => {
           const data = req.result;
           data.speed = 0;
           data.people[1].bond = 76;
-          store.put(data, 201);
-          store.put(data, 211);
+          store.put(data, 301);
+          store.put(data, 311);
         };
         await new Promise((resolve, reject) => {
           tx.oncomplete = resolve;
@@ -48,7 +48,7 @@ async function check(mode) {
         const get = IDBObjectStore.prototype.get;
         let first = true;
         IDBObjectStore.prototype.get = function (key) {
-          if (key === 201 && first) {
+          if (key === 301 && first) {
             first = false;
             return {};
           }
@@ -134,7 +134,10 @@ async function check(mode) {
     assert.equal(state.sites, 20);
     assert.equal(state.travel, 2);
     assert.equal(state.footer, 7);
-    assert(state.painted > 5, mode + ": scene did not render: " + state.painted);
+    assert(
+      state.painted > 5,
+      mode + ": scene did not render: " + state.painted,
+    );
     assert(state.colors >= 3, mode + ": uniform canvas");
     if (mode === "read-timeout") {
       const writes = await p.evaluate(() => {
@@ -146,10 +149,12 @@ async function check(mode) {
         document.querySelector('[data-a="menu"][data-i="6"]').click();
         document.querySelector('[data-a="slot"][data-i="0"]').click();
       });
-      await p.waitForFunction(() =>
-        MuseBridge.read().people[1].bond === 76 && window.writes.includes(201),
+      await p.waitForFunction(
+        () =>
+          MuseBridge.read().people[1].bond === 76 &&
+          window.writes.includes(301),
       );
-      assert.deepEqual(await p.evaluate(() => window.writes), [201]);
+      assert.deepEqual(await p.evaluate(() => window.writes), [301]);
     }
     assert.deepEqual(errors, []);
     console.log(mode, "storage fallback OK", state, elapsed + "ms");

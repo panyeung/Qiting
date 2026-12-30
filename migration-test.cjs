@@ -35,7 +35,7 @@ const { chromium } = require("playwright-core"),
       document.querySelector('[data-a="menu"][data-i="6"]').click();
       document.querySelector('[data-a="slot"][data-i="2"]').click();
       for (let i = 0; i < 200; i++) {
-        const fresh = await read(203);
+        const fresh = await read(303);
         if (fresh) {
           const prev = await read(103);
           db.close();
@@ -50,7 +50,7 @@ const { chromium } = require("playwright-core"),
     assert.equal(after.routine.volume, 52);
     assert.equal(after.people[1].bond, 76);
     assert.deepEqual(after.items, old.items);
-    console.log("IndexedDB v3.2 103 to 203 OK");
+    console.log("IndexedDB v3.2 103 to 303 OK");
     for (const [i, zone] of [
       "工作室",
       "茶室",

@@ -195,6 +195,8 @@ for (let x of [-13.6, 18.5]) {
   B(g, x, 0.64, 24.6, 32 - 5 * (x > 0 ? 2 : 1), 1.28, 0.2, plaster);
   B(g, x, 1.31, 24.6, 32 - 5 * (x > 0 ? 2 : 1), 0.18, 0.4, slate);
 }
+const canopies = [group(g), group(g), group(g)];
+canopies.forEach((p, i) => (p.name = "Canopy_season_" + i));
 function tree(x, z, h, palette = 0) {
   let pal = [
     [0x235740, 0x386748, 0x618350, 0x85964d],
@@ -213,7 +215,7 @@ function tree(x, z, h, palette = 0) {
       let w = h * (0.31 + rand() * 0.16),
         c = pal[Math.min(3, Math.floor(rand() * 2 + j * 0.6))];
       shape(
-        g,
+        canopies[palette],
         leaf,
         px + (rand() - 0.5) * h * 0.21,
         y + j * h * 0.04,
@@ -1105,7 +1107,31 @@ export function animateEstate(t, dt, people, dist, mode, eye = null) {
   );
   gardenFine.visible = dist < 105;
 }
-export function lighting(night, late) {
+const seasonal = canopies.map((p) => {
+  const mesh = p.children[0] as T.Mesh;
+  const colors = mesh.geometry.attributes.color as T.BufferAttribute;
+  return { colors, original: new Float32Array(colors.array) };
+});
+const autumn = [0xc68c35, 0xe9b445, 0xa9391a];
+const summer = [0x4f8448, 0x77a741, 0x538c53];
+let lastSeason = 1;
+export function lighting(night, late, season = 1) {
+  if (lastSeason !== season) {
+    lastSeason = season;
+    seasonal.forEach(({ colors, original }, i) => {
+      const tint = new T.Color(
+        season === 4 ? 0xe2eded : season === 3 ? autumn[i] : summer[i],
+      );
+      const c = new T.Color();
+      for (let k = 0; k < colors.count; k++) {
+        c.fromArray(original, 3 * k);
+        if (season !== 1)
+          c.lerp(tint, season === 4 ? 0.75 : i === 0 ? 0.51 : 0.87);
+        colors.setXYZ(k, c.r, c.g, c.b);
+      }
+      colors.needsUpdate = true;
+    });
+  }
   bulb.emissiveIntensity = night ? 2.2 : late ? 1.18 : 0.35;
   glass.opacity = night ? 0.33 : 0.23;
   glass.color.set(night ? 0xffb266 : 0xa1d0cb);

@@ -1,4 +1,4 @@
-const cacheName = "qiting-v33-" + self.registration.scope;
+const cacheName = "qiting-v34-" + self.registration.scope;
 const files = [
   "index.html",
   "manifest.webmanifest",
@@ -18,10 +18,10 @@ self.addEventListener("install", (event) =>
   event.waitUntil(caches.open(cacheName).then((c) => c.addAll(files))),
 );
 self.addEventListener("fetch", (event) => {
-  const url =
-    event.request.url === self.registration.scope
-      ? files[0]
-      : event.request.url;
+  // The island and theatre deep links share the same HTML cache entry.
+  const target = new URL(event.request.url);
+  target.hash = "";
+  const url = target.href === self.registration.scope ? files[0] : target.href;
   if (!files.includes(url) || event.request.method !== "GET") return;
   event.respondWith(
     caches.open(cacheName).then(async (c) => {

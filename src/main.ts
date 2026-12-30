@@ -63,6 +63,7 @@ import {
   simulate,
   log,
 } from "./life";
+import { createIsland } from "./island";
 import { connect } from "../muse-bridge";
 const $ = (q: string) => document.querySelector<HTMLElement>(q)!,
   info = $("#info"),
@@ -191,12 +192,17 @@ function home() {
   control.update();
   $("#move").innerHTML = "";
 }
+let island: ReturnType<typeof createIsland>,
+  outdoors = false;
 function resize() {
   cam.aspect = innerWidth / innerHeight;
   cam.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.max(1, Math.min(devicePixelRatio, 1.65) * rate));
+  renderer.setPixelRatio(
+    Math.max(1, Math.min(devicePixelRatio, outdoors ? 1.25 : 1.65) * rate),
+  );
   renderer.setSize(innerWidth, innerHeight);
-  if (!view) home();
+  if (outdoors) island.resize();
+  else if (!view) home();
 }
 onresize = resize;
 resize();
@@ -502,10 +508,7 @@ async function toss(i) {
 const STORAGE_TIMEOUT = 2000;
 function withTimeout<T>(task: Promise<T>, ms = STORAGE_TIMEOUT): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error("storage timeout")),
-      ms,
-    );
+    const timer = setTimeout(() => reject(new Error("storage timeout")), ms);
     task.then(
       (value) => {
         clearTimeout(timer);
@@ -526,7 +529,7 @@ function store(backup = false) {
     if (travel && v === travel.v) travel.snapshot();
     v.stamp = Date.now();
     if (!writable) return;
-    const key = 200 + slot + (backup ? 10 : 0);
+    const key = 300 + slot + (backup ? 10 : 0);
     if (db) {
       const t = db.transaction("world", "readwrite");
       t.objectStore("world").put(v, key);
@@ -539,7 +542,8 @@ function store(backup = false) {
   }
 }
 async function readSlot(n: number): Promise<any> {
-  if (!db) return JSON.parse(localStorage.getItem("qitingEstate3" + n) || "null");
+  if (!db)
+    return JSON.parse(localStorage.getItem("qitingEstate3" + n) || "null");
   return withTimeout(
     new Promise((res, rej) => {
       const req = db.transaction("world").objectStore("world").get(n);
@@ -553,7 +557,8 @@ async function restore(id, backup = false) {
   const key = id + (backup ? 10 : 0);
   let data;
   try {
-    data = await readSlot(200 + key);
+    data = await readSlot(300 + key);
+    if (data == null) data = await readSlot(200 + key);
     if (data == null) data = await readSlot(100 + key);
     if (data == null) data = await readSlot(key);
     if (data != null) {
@@ -621,7 +626,7 @@ function climate() {
     sun.position.set(sx, night ? 32 : 16 + 23 * elevation, 20);
     shadow();
   }
-  lighting(night, late);
+  lighting(night, late, season);
   flakes.visible = !!v.weather || season !== 2;
   flakes.material.color.set(
     v.weather === 1
@@ -1295,7 +1300,7 @@ canvas.onpointermove = (e) => {
 };
 canvas.onpointerup = (e) => {
   prev = null;
-  if (onStage || view === 2) return;
+  if (onStage || outdoors || view === 2) return;
   if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
   ray.setFromCamera(
     new T.Vector2(
@@ -1387,6 +1392,11 @@ function loop(now) {
   let real = Math.min(10, (now - last) / 1000),
     dt = Math.min(0.12, real);
   last = now;
+  if (outdoors) {
+    island.frame(renderer, real);
+    sound.update(travel, { x: 0, y: 1, z: 40 }, now / 1000);
+    return;
+  }
   if (onStage) {
     if (!paused) stageClock += Math.min(real, 0.16) * tempo;
     theater.frame(
@@ -1503,7 +1513,9 @@ function loop(now) {
       0.81 + t * 1.7,
       -8.2 + Math.cos(i * 5) * 1.81,
     );
-    mist[i].scale.setScalar(0.08 + Math.sin(t * Math.PI) * 0.51);
+    mist[i].scale.setScalar(
+      0.08 + Math.sin(t * Math.PI) * (v.season === 4 ? 0.84 : 0.51),
+    );
   });
   if (flakes.visible) {
     for (let i = 1; i < dust.length; i += 3) {
@@ -1648,7 +1660,33 @@ async function init() {
     abandoned = true;
   }
   await restore(1);
+  const open = $("#islandOpen") as HTMLButtonElement;
+  open.disabled = false;
+  open.onclick = () => {
+    if (onStage || outdoors) return;
+    island ??= createIsland(
+      canvas,
+      world,
+      () => {
+        island.leave();
+        outdoors = false;
+        resize();
+        levels(0);
+        climate();
+        store();
+      },
+      store,
+    );
+    show(-1);
+    home();
+    levels(0);
+    control.enabled = false;
+    outdoors = true;
+    resize();
+    island.enter(v, folk);
+  };
   if (location.hash.includes("studio")) openStage(-1);
+  else if (location.hash.includes("island")) open.click();
   ready.length && Promise.all(ready).then(shadow);
   connect(
     () => ({
@@ -1659,7 +1697,8 @@ async function init() {
       source: "simulation",
       modes,
       scenes,
-      release: "3.3",
+      release: "3.4",
+      island: outdoors ? island.read() : { active: false },
       audio: sound.state(),
       lighting: lights.map((l, i) => ({
         zone: zones[i],
@@ -1672,17 +1711,18 @@ async function init() {
       balls: physics?.props.length || 0,
       moves,
     }),
-    send,
+    (name, place) => !outdoors && send(name, place),
     (name, x, z) =>
+      !outdoors &&
       kinds.includes(name) &&
       Number.isFinite(x + z) &&
       confirm("Muse 提议在 " + x + ", " + z + " 放置" + name + "，允许？") &&
       place(kinds.indexOf(name), x, z),
-    (name, move) => perform(name, moves.indexOf(move)),
-    useItem,
-    together,
-    (key: string) => setMode(modes.indexOf(key)),
-    (key: string) => setScene(scenes.indexOf(key)),
+    (name, move) => !outdoors && perform(name, moves.indexOf(move)),
+    (name, item) => !outdoors && useItem(name, item),
+    (key) => !outdoors && together(key),
+    (key: string) => !outdoors && setMode(modes.indexOf(key)),
+    (key: string) => !outdoors && setScene(scenes.indexOf(key)),
   );
   setInterval(() => {
     if (!document.hidden) store();
@@ -1695,7 +1735,12 @@ async function init() {
       hidden = Date.now();
       store();
     } else if (hidden) {
-      if (Date.now() - hidden > 60000 && v.speed && v.routine.mode !== 2) {
+      if (
+        !outdoors &&
+        Date.now() - hidden > 60000 &&
+        v.speed &&
+        v.routine.mode !== 2
+      ) {
         simulate(v, (Date.now() - hidden) / 1000);
         for (let p of v.people) delete (p as any).location;
         actors();
