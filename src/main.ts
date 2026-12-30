@@ -12,7 +12,7 @@ import { atmosphere } from "./seasons";
 import { commitReplacement, mountSync, writeWorld } from "./sync";
 import { mountCheckpoint } from "./checkpoint";
 import { probe } from "./radiance";
-import { local } from "./language";
+import { languages, local, type Language } from "./language";
 import { mountChronicle } from "./chronicle-panel";
 import { mountHousehold } from "./household-panel";
 import { savePhoto } from "./photo-album";
@@ -435,11 +435,21 @@ function setScene(i: number) {
   climate();
   return true;
 }
-const language = "zh";
-let section = 0;
+const settings = read("conversation", {});
+let language: Language = languages.includes(settings.lang) ? settings.lang : "zh";
+let quiet = settings.quiet === true, section = 0;
 function dashboard() {
-  return '<div class="subnav living-tabs">' +
-    choices(["活动","日常","声音","心声","回忆","家园"], "dailyTab", section) + "</div>";
+  const say = local(language);
+  const labels = [
+    say("活动","Play","活動"), say("日常","Daily","日常"), say("声音","Audio","音"),
+    say("心声","Thoughts","心の声"), say("回忆","Memories","思い出"), say("家园","Home","暮らし"),
+  ];
+  const toggles = section < 3 ? "" :
+    '<div class="conversation">' +
+    choices(["中文","EN","日本語"], "lifeLanguage", languages.indexOf(language)) +
+    btn(quiet ? say("开启问候","Greet me","挨拶オン") : say("安静模式","Quiet","静かに"), "quiet", 0, quiet) +
+    "</div>";
+  return '<div class="subnav living-tabs">' + choices(labels,"dailyTab",section) + "</div>" + toggles;
 }
 function persistLiving() {
   if (!writable || readingSlot || replacing) {
@@ -1187,6 +1197,13 @@ document.addEventListener("click", async (e) => {
     case "life":
       section = 0;
       return life();
+    case "lifeLanguage":
+    case "quiet":
+      if (a === "quiet") quiet = !quiet;
+      else if (languages[i]) language = languages[i];
+      if (!save("conversation", { lang:language, quiet }))
+        toast("设置仅在本次打开期间生效");
+      return life();
     case "dailyTab":
       if (!Number.isInteger(i) || i < 0 || i > 5) return;
       section = i;
@@ -1812,7 +1829,7 @@ function takingPicture() {
   return lens.enabled || clip.active() || exporting || film.busy() || onStage || board.active();
 }
 function canWelcome() {
-  return writable && !readingSlot && !replacing && mode === 0 && panel < 0 &&
+  return !quiet && writable && !readingSlot && !replacing && mode === 0 && panel < 0 &&
     !placing && !editing && !locked && !pinned && !director.active &&
     !outdoors && !onStage && !board.active() && !lens.enabled &&
     !clip.active() && !exporting && !film.busy() &&
@@ -2809,7 +2826,7 @@ function loop(now) {
     drawWorld(now);
     display.finish(now);
     if (homecoming.pending && display.report().ready) {
-      const reply = homecoming.take(travel, canWelcome());
+      const reply = homecoming.take(travel, canWelcome(), language);
       if (reply && !msg.firstElementChild && (!msg.textContent || msg.textContent === v.logs[0]))
         toast(reply);
     }

@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const m = { exports: {} };
 new Function("module", "exports", require("esbuild").buildSync({
   stdin: {
-    contents: ["life", "travel", "homecoming"].map(name =>
+    contents: ["life", "travel", "homecoming","household"].map(name =>
       "export * from './src/" + name + "';").join("\n"),
     resolveDir: process.cwd(),
   },
@@ -75,3 +75,15 @@ welcome.arrive(t, 7200, true);
 welcome.leave(true);
 assert.equal(welcome.take(t, true), "");
 console.log("Homecoming OK: elapsed time, personality, activity, manual control and one-shot display.");
+
+const art = fresh();
+m.exports.household(art.v);
+assert.doesNotMatch(visit(art,7200), /新作品/);
+art.v.mind.elapsed=120;
+art.v.mind.diary.push({who:1,activity:6,away:false,at:60,furniture:false});
+assert.match(visit(art,7200), /新作品/);
+assert.doesNotMatch(visit(new Travel(structuredClone(art.v)),7200), /新作品/);
+assert(m.exports.valid(art.v));
+art.v.mind.elapsed=90000;
+art.v.mind.diary[0].at=120;
+assert.doesNotMatch(visit(art,7200), /新作品/);

@@ -1,12 +1,12 @@
 {
   "name": "qiting-lake-house",
-  "version": "4.6.0-preview.1",
+  "version": "4.7.0-preview.1",
   "description": "栖庭 · 湖畔一日",
   "main": "src/main.ts",
   "scripts": {
     "test": "node test.cjs",
     "build": "tsc && node build.cjs",
-    "check": "node island-test.cjs && node simulation.cjs && node navtest.cjs && node routine-test.cjs && node balltest.cjs && node verify.mjs && node mind-test.cjs && node choice-test.cjs && node studio-glance-test.cjs && node homecoming-test.cjs && node roam-test.cjs && node settlement-test.cjs && node stair-test.cjs && node stair-ball-test.cjs && node replacement-test.cjs && node cloud/test.cjs && node camera-rules.cjs && node display-rules.cjs && node sequence-test.cjs && node recording-rules.cjs && node mirror-test.cjs && node archive-integration-test.cjs && node companionship-test.cjs",
+    "check": "node island-test.cjs && node simulation.cjs && node navtest.cjs && node routine-test.cjs && node balltest.cjs && node verify.mjs && node mind-test.cjs && node choice-test.cjs && node studio-glance-test.cjs && node homecoming-test.cjs && node roam-test.cjs && node settlement-test.cjs && node stair-test.cjs && node stair-ball-test.cjs && node replacement-test.cjs && node cloud/test.cjs && node camera-rules.cjs && node display-rules.cjs && node sequence-test.cjs && node recording-rules.cjs && node mirror-test.cjs && node archive-integration-test.cjs && node companionship-test.cjs && node language-test.cjs",
     "qa:acting": "node acting-test.cjs",
     "qa:film": "node film-recovery-test.cjs && node film-export-test.cjs",
     "qa:seasons": "node storyboard-test.cjs && node sequence-clip.cjs",
