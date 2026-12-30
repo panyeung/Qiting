@@ -56,7 +56,7 @@ const assert = require("node:assert/strict");
     await click('[data-a="menu"][data-i="6"]');
     await click('[data-a="slot"][data-i="1"]');
     await until(() => MuseBridge.read().people[0].bond === 83);
-    assert.equal(await p.evaluate(() => MuseBridge.read().release), "3.5.2");
+    assert.equal(await p.evaluate(() => MuseBridge.read().release), "3.5.3");
     await click("#islandOpen");
     await until(() => MuseBridge.read().island.active);
     assert.equal((await island()).loaded, 0);

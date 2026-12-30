@@ -1,3 +1,4 @@
+import { Lens } from "./camera/lens";
 import { Transition, Occlusion } from "./camera/spatial";
 import { Rig, save, read, clamp } from "./camera/rig";
 import { input } from "./camera/input";
@@ -107,7 +108,7 @@ const projectFilm = projection(base);
 const control = new OrbitControls(cam, canvas);
 control.disconnect();
 const rig = new Rig(cam, control.target);
-const release = "3.5.2";
+const release = "3.5.3";
 
 control.maxPolarAngle = 1.52;
 control.minDistance = 3;
@@ -183,6 +184,12 @@ let yaw = 0,
   pitch = 0,
   keys = new Set<string>();
 function home() {
+  if (travel) {
+    locked = pinned = false;
+    path = [];
+    resetPad();
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
   rig.mode = 0;
   cam.fov = 25;
   cam.updateProjectionMatrix();
@@ -715,6 +722,7 @@ function show(n) {
         btn("双人", "track", 2) +
         btn("复位", "resetRig") +
         btn("？", "helpRig") +
+        controlsPanel() +
         (view === 2 || view === 4 ? btn("锁定鼠标", "mouseLook") : "") +
         (view === 4 ? btn("升高", "rise", 1) + btn("降低", "rise", -1) : "") +
         "<details><summary>操作指南</summary><p>俯瞰拖动平移，右键环绕。双指捏合缩放，扭转旋转，上下滑动调俯仰。双击角色跟随，跟随时双指上下调整构图。双击空地返回。</p><p>步行和飞行时左下摇杆移动，滑动环顾。双击地面步行。键盘 WASD 移动，Q/E 旋转或升降，Esc 释放鼠标。</p>" +
@@ -1028,6 +1036,10 @@ document.addEventListener("click", async (e) => {
     case "close":
       return show(-1);
     case "menu":
+      if (skipMenu && i === 0) {
+        skipMenu = false;
+        return;
+      }
       return show(panel === i ? -1 : i);
     case "floor":
       if (i === 3) {
@@ -1070,6 +1082,53 @@ document.addEventListener("click", async (e) => {
       delete rig.options[rig.device + view];
       save("settings", rig.options);
       return show(0);
+    case "goHome":
+      return enter(0, who, false, true);
+    case "backRig":
+      return restorePose(recent.pop());
+    case "past": {
+      const p = recent[i];
+      recent.splice(i);
+      return restorePose(p);
+    }
+    case "lockRig":
+      lock(!locked);
+      return show(-1);
+    case "north":
+      locked = false;
+      record();
+      blend.begin(cam, 0.6);
+      rig.stop();
+      rig.theta = yaw = 0;
+      return show(-1);
+    case "clean":
+      show(-1);
+      hideUI(true);
+      return;
+    case "photo":
+      lens.enabled = !lens.enabled;
+      if (lens.enabled) lens.focus = rig.radius;
+      return show(0);
+    case "snap":
+      return snapshot();
+    case "mark": {
+      const name =
+        ($("#markName") as HTMLInputElement).value.trim() ||
+        "机位 " + (marks.length + 1);
+      marks.push({ name, pose: pose(), auto: false });
+      return saveMarks();
+    }
+    case "recall":
+      record();
+      restorePose(marks[i].pose);
+      pinned = true;
+      return;
+    case "removeMark":
+      marks.splice(i, 1);
+      return saveMarks();
+    case "star":
+      marks[i].auto = !marks[i].auto;
+      return saveMarks();
     case "track":
       return follow(i % 2, i === 2);
     case "resetRig":
@@ -1360,6 +1419,185 @@ function resetPad() {
   joystick = false;
   pad.hidden = true;
 }
+const lens = new Lens();
+const marks = read("marks", []);
+const recent: ReturnType<typeof pose>[] = [];
+let locked = false,
+  pinned = false,
+  previousPose,
+  lastGood;
+function lock(value) {
+  locked = value;
+  rig.stop();
+  keys.clear();
+  resetPad();
+  path = [];
+  blend.seconds = 0;
+  if (value) show(-1);
+  toast(value ? "镜头已锁定 · 在镜头菜单中解锁" : "镜头已解锁");
+}
+function record(p = pose()) {
+  const last = recent.at(-1);
+  if (
+    last &&
+    last.view === p.view &&
+    last.who === p.who &&
+    last.paired === p.paired &&
+    Math.abs(p.theta - last.theta) < 0.08 &&
+    Math.abs(p.el - last.el) < 0.06 &&
+    Math.abs(p.radius - last.radius) < 0.5 &&
+    Math.abs(p.yaw - last.yaw) < 0.1 &&
+    Math.abs(p.pitch - last.pitch) < 0.1 &&
+    Math.abs(p.fov - last.fov) < 1 &&
+    V().fromArray(p.center).distanceTo(V().fromArray(last.center)) < 0.7 &&
+    V().fromArray(p.eye).distanceTo(V().fromArray(last.eye)) < 0.6
+  )
+    return;
+  recent.push(p);
+  if (recent.length > 10) recent.shift();
+}
+function restorePose(p) {
+  if (!p) return toast("没有更早的镜头");
+  enter(p.view, p.who, p.paired, false, p);
+}
+function controlsPanel() {
+  const slider = (title, key, min, max, step, n) =>
+    '<label class="lensLine">' +
+    title +
+    '<input type="range" aria-label="' +
+    title +
+    '" data-lens="' +
+    key +
+    '" min="' +
+    min +
+    '" max="' +
+    max +
+    '" step="' +
+    step +
+    '" value="' +
+    Number(n) +
+    '"></label>';
+  return (
+    '<div class="camTools">' +
+    btn("全景", "goHome") +
+    btn("返回", "backRig") +
+    btn("正北", "north") +
+    btn(locked ? "解锁" : "锁定", "lockRig", 0, locked) +
+    btn("隐藏界面", "clean") +
+    "</div>" +
+    "<details " +
+    (lens.enabled ? "open" : "") +
+    "><summary>摄影 · " +
+    (lens.enabled ? "已开启" : "关闭") +
+    "</summary>" +
+    btn(lens.enabled ? "关闭摄影" : "开启摄影", "photo") +
+    (lens.enabled
+      ? slider("焦距 mm", "mm", 10, 145, 1, cam.getFocalLength()) +
+        slider("焦点 m", "focus", 0.5, 160, 0.5, lens.focus) +
+        slider("景深模糊", "blur", 0, 10, 0.25, lens.blur) +
+        slider("曝光 EV", "ev", -2, 2, 0.1, lens.ev) +
+        btn("保存照片", "snap")
+      : "") +
+    "</details>" +
+    '<details id="book"><summary>收藏机位 · ' +
+    marks.length +
+    '</summary><input id="markName" maxlength="32" placeholder="机位名称" aria-label="机位名称">' +
+    btn("收藏", "mark") +
+    marks
+      .map(
+        (m, i) =>
+          "<div>" +
+          btn(esc(m.name), "recall", i) +
+          btn(m.auto ? "★" : "☆", "star", i) +
+          btn("移除", "removeMark", i) +
+          "</div>",
+      )
+      .join("") +
+    "<p>★ 允许自动观赏使用。收藏仅保存在当前浏览器。</p></details>" +
+    "<details><summary>镜头历史 · " +
+    recent.length +
+    "</summary>" +
+    recent
+      .map((r, i) =>
+        btn(
+          i +
+            1 +
+            " · " +
+            ["俯瞰", names[r.who], "步行", "远景", "飞行"][r.view],
+          "past",
+          i,
+        ),
+      )
+      .reverse()
+      .join("") +
+    "</details>"
+  );
+}
+function saveMarks() {
+  if (!save("marks", marks)) toast("浏览器未允许保存，仅本次可用");
+  show(0);
+  ($("#book") as HTMLDetailsElement).open = true;
+}
+info.addEventListener("input", (e) => {
+  const t = e.target as HTMLInputElement,
+    k = t.dataset.lens;
+  if (!k) return;
+  if (k === "mm") {
+    cam.setFocalLength(+t.value);
+    cam.updateProjectionMatrix();
+  } else if (["ev", "focus", "blur"].includes(k)) lens[k] = +t.value;
+});
+function hideUI(yes: boolean) {
+  document.body.classList.toggle("camClean", yes);
+}
+function snapshot() {
+  lens.render(renderer, scene, cam);
+  const out = document.createElement("canvas");
+  out.width = canvas.width;
+  out.height = canvas.height;
+  const ctx = out.getContext("2d"),
+    night = document.body.classList.contains("night");
+  const sky = ctx.createRadialGradient(
+    out.width * 0.5,
+    out.height * 0.5,
+    0,
+    out.width * 0.5,
+    out.height * 0.5,
+    Math.hypot(out.width, out.height) * 0.5,
+  );
+  sky.addColorStop(0, night ? "#61728b" : "#fff9e9");
+  sky.addColorStop(1, night ? "#16283d" : "#c8d8d0");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, out.width, out.height);
+  ctx.drawImage(canvas, 0, 0);
+  out.toBlob((b) => {
+    if (b) download(b, "Qiting-" + Date.now() + ".png");
+    else toast("浏览器未允许导出");
+  });
+}
+let longTimer,
+  skipMenu = false;
+document.addEventListener(
+  "pointerdown",
+  (e) => {
+    if (document.body.classList.contains("camClean")) {
+      hideUI(false);
+      e.stopPropagation();
+      return;
+    }
+    if ((e.target as Element).closest('[data-a=menu][data-i="0"]')) {
+      longTimer = setTimeout(() => {
+        skipMenu = true;
+        enter(view, who, paired, true);
+        setTimeout(() => (skipMenu = false), 800);
+      }, 500);
+    }
+  },
+  true,
+);
+for (const k of ["pointerup", "pointercancel"])
+  document.addEventListener(k, () => clearTimeout(longTimer), true);
+
 function pose() {
   return {
     view,
@@ -1376,6 +1614,12 @@ function pose() {
     yaw,
     pitch,
     fov: cam.fov,
+    photo: {
+      enabled: lens.enabled,
+      blur: lens.blur,
+      ev: lens.ev,
+      focus: lens.focus,
+    },
   };
 }
 function remember() {
@@ -1385,6 +1629,8 @@ function remember() {
   save("modes", memory);
 }
 function enter(i: number, id = who, both = false, reset = false, exact = null) {
+  locked = pinned = false;
+  if (!exact) record();
   const old = view;
   if (!exact) remember();
   blend.begin(cam, reset || i === old ? 0.6 : 0.8);
@@ -1450,6 +1696,12 @@ function enter(i: number, id = who, both = false, reset = false, exact = null) {
     yaw = p.yaw;
     pitch = p.pitch;
     cam.fov = p.fov;
+    if (exact && p.photo) {
+      lens.enabled = p.photo.enabled;
+      lens.blur = p.photo.blur;
+      lens.ev = p.photo.ev;
+      lens.focus = p.photo.focus;
+    }
     if (i === 2 && !travel.plan.clear(point(eye.x, eye.z, eyeLevel))) {
       eye.set(4, 1.67, 6);
       eyeLevel = 0;
@@ -1462,7 +1714,7 @@ function enter(i: number, id = who, both = false, reset = false, exact = null) {
   hint();
 }
 function hint(force = false) {
-  if (memory.noHelp && !force) return;
+  if ((lens.enabled || memory.noHelp) && !force) return;
   const key = "seen" + view + rig.device;
   if (!force && memory[key]) return;
   memory[key] = true;
@@ -1638,14 +1890,20 @@ function zoomAt(x, y, n) {
   } else rig.zoom(x, y, n);
 }
 const gestures = input(canvas, {
-  enabled: () => !outdoors && !!travel,
+  enabled: () => !outdoors && !!travel && (!locked || onStage),
   begin(e) {
+    previousPose = pose();
     rig.mode = view;
     rig.device = e.pointerType === "touch" ? "touch" : "mouse";
     blend.seconds = 0;
     rig.stop();
   },
   drag(dx, dy, b) {
+    if (previousPose) {
+      record(previousPose);
+      previousPose = null;
+    }
+    pinned = false;
     if (onStage) {
       spin -= dx * 0.009;
       return;
@@ -1655,6 +1913,11 @@ const gestures = input(canvas, {
     else rotate(dx, dy);
   },
   two(x, y, dx, dy, angle, scale) {
+    if (previousPose) {
+      record(previousPose);
+      previousPose = null;
+    }
+    pinned = false;
     if (onStage) return;
     if (view === 1 && dy) {
       rig.lift = clamp(
@@ -1669,6 +1932,8 @@ const gestures = input(canvas, {
     if (view === 0 && scale && dx) rig.pan(dx, 0);
   },
   zoom(x, y, n) {
+    if (!rig.motion.zoom) record();
+    pinned = false;
     if (!onStage) {
       rig.mode = view;
       blend.seconds = 0;
@@ -1780,7 +2045,36 @@ function singleTap(e) {
   }
 }
 onkeydown = (e) => {
-  if (!(e.target instanceof HTMLInputElement)) keys.add(e.key.toLowerCase());
+  if (
+    outdoors ||
+    onStage ||
+    e.target instanceof HTMLInputElement ||
+    e.ctrlKey ||
+    e.metaKey ||
+    e.altKey
+  )
+    return;
+  const k = e.key.toLowerCase();
+  if (k === "h" && !e.repeat)
+    return hideUI(!document.body.classList.contains("camClean"));
+  if (k === "escape" && !e.repeat) {
+    if (document.pointerLockElement) return document.exitPointerLock();
+    if (document.body.classList.contains("camClean")) return hideUI(false);
+    if (panel >= 0) return show(-1);
+    if (!locked) return restorePose(recent.pop());
+  }
+  if (locked) return;
+  if (k === " ") {
+    e.preventDefault();
+    if (!e.repeat) follow(who, paired);
+    return;
+  }
+  if (!keys.size && "wasdqe".includes(k)) {
+    record();
+    pinned = false;
+    blend.seconds = 0;
+  }
+  keys.add(k);
 };
 onkeyup = (e) => keys.delete(e.key.toLowerCase());
 onblur = () => keys.clear();
@@ -1938,7 +2232,19 @@ function loop(now) {
     }
     flakes.geometry.attributes.position.needsUpdate = true;
   }
-  renderRig(dt);
+  if (!locked) {
+    renderRig(dt);
+    if (
+      !Number.isFinite(cam.position.length()) ||
+      cam.position.y < 0.1 ||
+      cam.position.length() > 410
+    ) {
+      if (lastGood) restorePose(lastGood);
+      else home();
+      blend.seconds = 0;
+      renderRig(0);
+    } else if (!blend.seconds) lastGood = pose();
+  }
   details(travel, time, dt);
   westLight.intensity = lights[13].intensity;
   const focus =
@@ -1968,7 +2274,7 @@ function loop(now) {
   for (let a of folk) a.p.visible = !(floor === 1 && a.p.position.y > 3.2);
   pavilionFront.visible = galleryHigh.visible =
     view === 2 || (floor === 0 && view !== 1);
-  renderer.render(scene, cam);
+  lens.render(renderer, scene, cam);
 }
 function levelsIf(n) {
   if (n !== floor) levels(n);
@@ -2039,6 +2345,10 @@ async function init() {
       scenes,
       release,
       camera: {
+        locked,
+        pinned,
+        marks: marks.length,
+        recent: recent.length,
         walking: path.length,
         view,
         who,
@@ -2049,6 +2359,12 @@ async function init() {
         theta: rig.theta,
         el: rig.el,
         fov: cam.fov,
+        photo: {
+          enabled: lens.enabled,
+          blur: lens.blur,
+          ev: lens.ev,
+          focus: lens.focus,
+        },
       },
       island: outdoors ? island.read() : { active: false },
       audio: sound.state(),

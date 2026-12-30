@@ -1,6 +1,6 @@
 {
   "name": "qiting-lake-house",
-  "version": "3.5.2",
+  "version": "3.5.3",
   "description": "栖庭 · 庭院三馆",
   "main": "src/main.ts",
   "scripts": {
