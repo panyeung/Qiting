@@ -1,0 +1,7 @@
+{
+  "format": "qiting.storyboard.v1",
+  "shots": [
+    { "season": 0, "act": 4, "camera": 1, "seconds": 4 },
+    { "season": 1, "act": 0, "camera": 0, "seconds": 4 }
+  ]
+}

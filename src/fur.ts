@@ -37,7 +37,12 @@ function feltTile() {
 
 const nap = feltTile();
 
-function brushed(name: string, color: T.Color, face = false) {
+function brushed(
+  name: string,
+  color: T.Color,
+  face = false,
+  warmth = { value: 0 },
+) {
   const m = new T.MeshPhysicalMaterial({
     name,
     vertexColors: true,
@@ -48,8 +53,9 @@ function brushed(name: string, color: T.Color, face = false) {
     roughness: face ? 0.76 : 0.95,
     specularIntensity: 0.27,
   });
-  m.customProgramCacheKey = () => (face ? "cotton2" : "velour2");
+  m.customProgramCacheKey = () => (face ? "cotton42" : "velour42");
   m.onBeforeCompile = (shader) => {
+    shader.uniforms.warmth = warmth;
     shader.uniforms.nap = { value: nap };
     const vars = "varying vec3 restP; varying vec3 napMix;\n";
     shader.vertexShader =
@@ -63,7 +69,7 @@ function brushed(name: string, color: T.Color, face = false) {
       );
     shader.fragmentShader =
       vars +
-      "uniform mat3 normalMatrix; uniform sampler2D nap;\n" +
+      "uniform mat3 normalMatrix; uniform sampler2D nap; uniform float warmth;\n" +
       shader.fragmentShader
         .replace(
           "#include <normal_fragment_maps>",
@@ -78,6 +84,12 @@ function brushed(name: string, color: T.Color, face = false) {
         float depth = dot(thread,vec3(.62,.24,.38)) + .26*tufts.r;
         float weight = ${face ? "0.15" : "0.73"};
         diffuseColor.rgb *= 1.0 + depth*weight;
+        ${
+          face
+            ? `vec2 cheek=(vec2(abs(restP.x)-.191,restP.y+.068))*vec2(11.,16.);
+        diffuseColor.rgb*=mix(vec3(1.),vec3(1.045,.765,.735),warmth*exp(-dot(cheek,cheek)));`
+            : ""
+        }
         vec3 fibres = vec3(thread.r+tufts.g*.35,thread.g*.55,thread.b);
         normal = normalize(normal + (normalMatrix*fibres)*(.63*weight));`,
         )
@@ -85,7 +97,15 @@ function brushed(name: string, color: T.Color, face = false) {
           "#include <opaque_fragment>",
           `
         float halo = pow(1.0 - abs(clamp(dot(normal,normalize(vViewPosition)),-1.,1.)),2.);
-        outgoingLight += totalDiffuse * halo * ${face ? "0.16" : "0.7"};
+        vec3 gaze=normalize(vViewPosition);
+        vec3 comb=normalize(normalMatrix*vec3(.18+thread.x*.65,-1.,.12+thread.z*.3));
+        float scatter=pow(max(0.,1.-abs(dot(comb,gaze))),4.);
+        // Fibres are darker near their roots. Suppress high-frequency sheen
+        // as the projected footprint grows to avoid sparkling on long shots.
+        float detailFade=1.-smoothstep(.003,.024,length(fwidth(restP)));
+        float napTone=clamp(thread.r*.29+thread.b*.19,-.15,.15)*detailFade;
+        outgoingLight*=1.+napTone*${face ? "0.22" : "0.86"};
+        outgoingLight+=totalDiffuse*halo*(.7+.52*scatter)*${face ? "0.15" : "0.72"};
         #include <opaque_fragment>`,
         );
   };
@@ -94,7 +114,13 @@ function brushed(name: string, color: T.Color, face = false) {
 
 export function textiles(id: string, color: T.Color) {
   const soft = brushed(id + "_Velour", color);
-  const faceCloth = brushed(id + "_Cotton", new T.Color(0xffe9d6), true);
+  const warmth = { value: 0 };
+  const faceCloth = brushed(
+    id + "_Cotton",
+    new T.Color(0xffe9d6),
+    true,
+    warmth,
+  );
   const motion = { value: new T.Vector4() };
   const pile = new T.MeshStandardMaterial({
     name: id + "_Down",
@@ -102,7 +128,7 @@ export function textiles(id: string, color: T.Color) {
     vertexColors: true,
     side: T.DoubleSide,
   });
-  pile.customProgramCacheKey = () => "down3";
+  pile.customProgramCacheKey = () => "down42";
   pile.onBeforeCompile = (shader) => {
     shader.uniforms.motion = motion;
     shader.vertexShader =
@@ -131,11 +157,19 @@ export function textiles(id: string, color: T.Color) {
           "#include <opaque_fragment>",
           `
         float rim = 1.0-abs(clamp(dot(normal,normalize(vViewPosition)),-1.,1.));
-        outgoingLight += totalDiffuse*(.06+.86*rim*rim)*(.38+fibreTip);
+        // Soft grazing highlights pick up the scene lighting. Attenuate
+        // the hard tip contrast where a tuft spans less than a pixel.
+        float resolve=1.-smoothstep(.48,1.5,fwidth(fibreTip));
+        float edge=rim*rim*(.22+.78*resolve);
+        vec3 tint=normalize(max(totalDiffuse,vec3(.003)));
+        outgoingLight*=.91+.13*(fibreTip-.44)*resolve;
+        outgoingLight+=tint*sqrt(max(totalDiffuse,vec3(0.)))*edge*(.07+.27*fibreTip);
+        outgoingLight+=totalDiffuse*(.042+.53*edge)*(.38+fibreTip);
+        outgoingLight+=sqrt(max(totalDiffuse,vec3(0.)))*vec3(.085,.066,.048)*rim*fibreTip;
         #include <opaque_fragment>`,
         );
   };
-  return { soft, faceCloth, pile, motion };
+  return { soft, faceCloth, pile, motion, warmth };
 }
 
 // Hair positions are random in generation order. Taking a prefix gives a stable

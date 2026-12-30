@@ -1,0 +1,110 @@
+const assert = require("node:assert/strict");
+const { buildSync } = require("esbuild");
+const bundle = buildSync({
+  entryPoints: ["src/recording.ts"],
+  bundle: true,
+  write: false,
+  platform: "node",
+  format: "cjs",
+}).outputFiles[0].text;
+const button = {},
+  canvas = new EventTarget(),
+  windowStub = new EventTarget(),
+  doc = new EventTarget();
+const timers = new Map(),
+  downloads = [],
+  messages = [];
+let trackStops = 0,
+  requests = 0,
+  current;
+const track = {
+  stop() {
+    trackStops++;
+  },
+  requestFrame() {
+    requests++;
+  },
+};
+const stream = { getTracks: () => [track], getVideoTracks: () => [track] };
+canvas.captureStream = () => stream;
+doc.querySelector = () => button;
+windowStub.setInterval = () => 11;
+windowStub.setTimeout = (f) => {
+  timers.set(1, f);
+  return 1;
+};
+class TestRecorder {
+  static isTypeSupported = () => true;
+  constructor(stream) {
+    current = this;
+    this.stream = stream;
+  }
+  start() {
+    this.state = "recording";
+  }
+  push(bytes) {
+    this.ondataavailable({ data: new Blob([bytes]) });
+  }
+  stop() {
+    assert.equal(this.state, "recording");
+    this.state = "inactive";
+    this.onstop();
+  }
+}
+const api = {};
+new Function(
+  "module",
+  "window",
+  "document",
+  "MediaRecorder",
+  "clearTimeout",
+  bundle,
+)(api, windowStub, doc, TestRecorder, (id) => timers.delete(id));
+const r = api.exports.recorder(
+  canvas,
+  (blob) => downloads.push(blob.size),
+  (msg) => messages.push(msg),
+);
+r.start();
+button.onclick();
+button.onclick();
+assert.equal(requests, 1);
+assert.equal(current.state, "recording");
+current.push("");
+assert.equal(r.active(), true);
+current.push("first");
+assert.deepEqual(downloads, [5]);
+assert.equal(r.active(), false);
+assert.equal(timers.size, 0);
+r.start();
+current.push("clip");
+button.onclick();
+assert.deepEqual(downloads, [5, 4]);
+r.start();
+button.onclick();
+timers.get(1)();
+assert.equal(messages.length, 1);
+assert.equal(downloads.length, 2);
+r.start();
+current.push("save");
+canvas.dispatchEvent(new Event("webglcontextlost"));
+assert.equal(trackStops, 4);
+assert.equal(timers.size, 0);
+assert.deepEqual(downloads, [5, 4, 4]);
+console.log(
+  "Recorder handles early stop, blank chunks, timeout, stream cleanup and context loss",
+);
+
+// End of a storyboard can happen before the first MediaRecorder chunk.
+r.start();
+const pendingRequests = requests;
+r.finishShortTake();
+assert.equal(r.active(), true);
+assert.equal(requests, pendingRequests + 1);
+current.push("");
+assert.equal(r.active(), true);
+current.push("last shot");
+assert.equal(r.active(), false);
+assert.equal(downloads.at(-1), 9);
+assert.equal(timers.size, 0);
+console.log("Automatic end waits for a nonempty chunk and releases the stream");

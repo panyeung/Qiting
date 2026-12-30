@@ -2,13 +2,13 @@
 <style>
 #info .camModes{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:8px}#info .camModes button{border-radius:11px;margin:0;text-align:left;padding:10px 12px;background:#214a3e0c}#info .camModes button.on,#info [data-a=playCamera]{background:#214a3e;color:#fffdf3}#info .camModes button:first-child{grid-column:1/-1}#info [data-a=playCamera]{width:100%;margin:9px 0 2px}#info:has(.camModes){overscroll-behavior:contain;max-height:min(68dvh,610px);z-index:6}#info:has(.camModes) summary{color:#295444}#info:has(.camModes) button{white-space:normal}#info #book button{max-width:90%}#msg:has(button){pointer-events:auto}#msg button{color:#fff;background:#214a3e}
 
-body.watching > :not(main){opacity:0!important;pointer-events:none!important;transition:opacity .75s}#cinema p{margin:8px 0 2px}
-body.camClean > :not(main){display:none!important}.camTools{margin-top:8px;padding-top:8px;border-top:1px solid #24574022}#info input[type=checkbox]{width:auto;accent-color:#315749}#markName{max-width:65%}#book button{overflow-wrap:anywhere;max-width:100%}
+body.watching > :not(main,#stopClip,#launchGuard){opacity:0!important;pointer-events:none!important;transition:opacity .75s}#cinema p{margin:8px 0 2px}
+body.camClean > :not(main,#stopClip,#launchGuard){display:none!important}.camTools{margin-top:8px;padding-top:8px;border-top:1px solid #24574022}#info input[type=checkbox]{width:auto;accent-color:#315749}#markName{max-width:65%}#book button{overflow-wrap:anywhere;max-width:100%}
 #joy{position:fixed;z-index:20;pointer-events:none;transform:translate(-50%,-50%);width:88px;height:88px;border:1px solid #fff9;background:#13372c44;border-radius:50%}#joy i{position:absolute;inset:28px;background:#fff9edcc;border-radius:50%}
 .lensLine{display:flex;align-items:center;justify-content:space-between}#info details{border-top:1px solid #23504022;margin-top:10px;padding:10px 0 3px}#info summary{cursor:pointer;font-weight:600;line-height:2}#info input[type=range]{accent-color:#356656;width:65%}
 *{box-sizing:border-box}body{height:100dvh;margin:0;background:radial-gradient(ellipse at 48% 40%,#fff9e9,#dae4d9 76%,#c8d8d0);color:#203d35;font:14px "PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden;user-select:none}canvas{position:fixed;inset:0;touch-action:none}header,footer,aside,#info,#msg,#move{position:fixed;display:flex;align-items:center;gap:8px}header{top:max(22px,env(safe-area-inset-top));left:4%;right:4%;pointer-events:none}strong{font:700 29px serif;letter-spacing:4px}small{display:block;letter-spacing:2.5px;font:10px "PingFang SC","Microsoft YaHei",sans-serif;color:#55736a}#seal{background:#b34b37;padding:8px;border-radius:12px;color:#fff5dc}#time,footer,aside,#info,#msg,#move{box-shadow:0 6px 25px #243b3218;border:1px solid #ffffffb3;background:#fffdf5ee;border-radius:22px;padding:6px;backdrop-filter:blur(15px)}#time{margin-left:auto;padding:11px 16px;font-variant-numeric:tabular-nums;pointer-events:auto}button,input,select{font:inherit;color:inherit;border:0;border-radius:14px;padding:10px;background:#e8eee5;cursor:pointer;max-width:100%}button:hover,button.on{background:#214a3e;color:white}button:active{transform:scale(.96)}footer{bottom:max(20px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);gap:3px}footer button,aside button{background:none;white-space:nowrap;padding:10px 17px;font-size:13px}button svg{display:block;margin:0 auto 5px}aside{right:3%;top:42%;flex-direction:column;gap:0}aside button{padding:10px 12px}#info{display:block;right:calc(3% + 68px);top:13%;width:330px;max-width:92%;max-height:68%;overflow:auto;padding:20px}#info:empty,#msg:empty,#move:empty{display:none}#msg{bottom:120px;left:50%;transform:translateX(-50%);padding:10px 18px;width:max-content;max-width:94%;pointer-events:none}h2{font:700 21px serif;margin:4px 0 15px}#info button,#info input,#info select{margin:3px 2px}p{line-height:1.7;color:#54675e}#move{left:4%;bottom:135px;display:grid;grid-template-columns:repeat(3,40px);gap:1px}#move button{touch-action:none}#close{float:right;padding:3px 10px}hr{border:0;border-top:1px solid #d8dfd4}label{display:block;margin-top:9px}input[type=color]{padding:3px;vertical-align:middle;height:34px}body.night{background:radial-gradient(#61728b,#16283d);color:#fff}body.night #time,aside,footer,#info,#msg,#move{color:#203d35}body.night small{color:#dee1d8}
 @media(max-width:650px){footer{width:96%;justify-content:space-evenly;bottom:max(12px,env(safe-area-inset-bottom))}footer button{padding:9px 6px;font-size:12px}strong{font-size:23px}small{font-size:8px}aside{top:80px;flex-direction:row;padding:3px}aside button{padding:7px 10px;font-size:12px}#info{right:4%;width:92%;top:auto;bottom:105px;max-height:43%}#msg{bottom:101px;font-size:12px}#time{padding:9px 11px;font-size:12px}#seal{padding:6px}}
-</style><body><main></main><header><svg id="seal" width="45" height="45" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="14"/><path d="M3 18L14 7l14 12M5 22l9-9 11 11M9 26l8-8 7 7"/></svg><div><strong>栖庭</strong><small>LAKE HOUSE　3.7</small></div><button id="time"></button></header><aside></aside><div id="move"></div><div id="info"></div><div id="msg"></div><footer></footer><style>
+</style><body><main></main><header><svg id="seal" width="45" height="45" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="14"/><path d="M3 18L14 7l14 12M5 22l9-9 11 11M9 26l8-8 7 7"/></svg><div><strong>栖庭</strong><small>LAKE HOUSE　4.2</small></div><button id="time"></button></header><aside></aside><div id="move"></div><div id="info"></div><div id="msg"></div><footer></footer><style>
 #stage{display:none}body.studio{background:radial-gradient(ellipse at 53% 40%,var(--studioCenter,#fffefa),var(--studioEdge,#ebe4db));color:#493936}
 .studio #stage{display:block;pointer-events:none;position:fixed;inset:0}
 .studio :is(aside,header,footer,#move,#msg,#info,#launch){display:none!important}
@@ -120,6 +120,140 @@ body #islandTitle small{color:#47675a;display:block;font-size:10px;letter-spacin
 <div id="islandBottom"><button id="waterBed" hidden>浇水</button><div class="paper" id="islandStops"></div>
 <div id="islandSteps" class="paper"><span id="islandDist"></span><input type="range" min="0" step="0.1" id="trailProgress" aria-label="沿环岛小径定位"><button id="paceIsland">1×</button><button id="walkIsland">一起散步</button></div></div>
 </section>
+<style>
+body #launchGuard:not([hidden]){position:fixed;z-index:100000;inset:0;display:grid!important;align-content:center;justify-items:center;opacity:1!important;pointer-events:auto!important;background:radial-gradient(ellipse at 50% 100%,#365e53,#132f2c 87%);color:#fff8e7;text-align:center;padding:26px}
+#launchGuard [hidden],#launchGuard[hidden]{display:none!important}
+#launchGuard svg{color:#edc494;width:64px;height:64px;margin-bottom:18px}
+#launchGuard strong{font:500 29px/1.5 Georgia,"Songti SC",serif;letter-spacing:3px}
+#launchGuard p{max-width:310px;font-size:14px;color:#e7e3d4;line-height:1.75}
+#guardActions button{padding:12px 16px;background:#fff4da;color:#143a32;margin:5px;border-radius:16px}
+#guardActions button+button{background:#ffffff19;color:#fff4da}
+#displayPanel{margin:10px 0;border:1px solid #214a3e24;border-radius:15px;padding:10px 12px;color:#23443c;background:#f1eee4}
+#displayPanel summary{font-size:14px;font-weight:650}
+#displayStats{font:12px/1.7 ui-monospace,monospace;display:block;white-space:pre-line;background:#1b3a34;color:#f6ebcf;border-radius:10px;padding:11px;margin:6px 0}
+#info #displayPanel small,#info .clipNotice{display:block;line-height:1.65;padding:5px 0;color:#405b53;letter-spacing:.2px;font-size:12px}
+#info:not(:empty) ~ #frameMeter{visibility:hidden}
+#info [data-a="clip"]{margin-top:12px;color:#893d30;background:#f4e2d9}
+#info [data-a="clip"]::before{display:inline-block;content:"";width:8px;height:8px;color:#b94a3b;background:currentColor;border-radius:50%;margin:0 7px 1px 2px}
+#stopClip:not([hidden]){position:fixed;z-index:75;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top));color:#fffaf2;background:#973d35;border-radius:22px;white-space:nowrap;padding:10px 15px;box-shadow:0 4px 22px #46252138}
+#frameMeter:not([hidden]){position:fixed;z-index:15;top:49%;left:max(8px,env(safe-area-inset-left));pointer-events:none;background:#102d2cd9;color:#fff9ed;padding:8px 10px;font:12px/1.55 ui-monospace,monospace;border-radius:10px;white-space:pre}
+</style>
+<section id="launchGuard" data-state="boot" role="status" aria-live="polite">
+<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="32" cy="32" r="29"/><path d="M5 33L32 9L59 33M9 42L32 21L55 42M16 50L32 35L48 50M24 56H40"/></svg>
+<strong id="guardTitle">栖 庭</strong><p id="guardNote">正在布置湖畔庭院…</p>
+<div id="guardActions" hidden><button id="guardRetry">轻量模式重试</button><button id="guardCopy">复制诊断</button></div>
+</section>
+<button id="stopClip" hidden>停止并保存</button>
+<output id="frameMeter" hidden></output>
+<style>
+#movieDoor{position:fixed;left:4%;top:251px;font:600 14px system-ui;letter-spacing:1px;padding:11px 15px;border-radius:24px;background:#202f36ee;color:#ffe6bd;box-shadow:0 4px 18px #172e3233;border:1px solid #fff7}
+#movieDoor svg{width:16px;display:inline-block;vertical-align:-3px;margin:0 7px 0 0}
+@media(max-width:950px){#movieDoor{top:298px}}
+@media(max-width:650px){#movieDoor{top:max(297px,calc(env(safe-area-inset-top) + 274px))}}
+@media(max-height:540px){#movieDoor{top:229px}}
+body.studio #movieDoor,body.island #movieDoor,body.editMovie #stage,#board[hidden],#board [hidden],#board.filming{display:none!important}
+#board{position:fixed;inset:0;pointer-events:none;color:#fffaf0;z-index:40;font:14px/1.45 system-ui,sans-serif;--glass:#102527e8;--champagne:#f1d4a1}
+#board button,#board select,#board input{cursor:pointer;touch-action:manipulation;pointer-events:auto;font:inherit}
+#board button,#board select{background:#fff1;border:1px solid #ffffff26;color:inherit;border-radius:11px;min-height:37px;padding:7px 12px;margin:0;white-space:nowrap}
+#board button:hover{background:#ffffff25}
+#board button:disabled{opacity:.37;cursor:default}
+#board option{background:#193839;color:white}
+#board button:focus-visible,#board select:focus-visible{outline:2px solid var(--champagne)}
+#board .gold,#board .gold:hover{background:var(--champagne);color:#30261b;font-weight:650}
+#sbBar{display:flex;align-items:center;gap:7px;padding:max(17px,env(safe-area-inset-top)) 4% 42px;background:linear-gradient(#071b22b8,transparent)}
+#sbBrand{font-family:Georgia,"Songti SC",serif;margin-right:auto;letter-spacing:3px;font-size:21px;text-shadow:0 1px 8px #0007}
+#sbTitle{display:block;color:#ffe3b8;font:12px/1.6 system-ui;letter-spacing:1.4px}
+#sbBar button{background:#102527c9;border-radius:22px}
+#sbDock{width:min(730px,95vw);position:absolute;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);border-radius:21px;background:var(--glass);border:1px solid #fff3;padding:11px 13px;pointer-events:auto;box-shadow:0 8px 45px #11242747;backdrop-filter:blur(18px)}
+#sbStrip,#sbTools,#sbTime,.sbRow{display:flex;gap:6px;align-items:center}
+#sbStrip .swatch{border:1px solid transparent;border-left:4px solid var(--dot);text-align:center;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;padding:6px;color:var(--dot)}
+#sbStrip button[aria-pressed=true]{background:#fff2;border-color:var(--dot);color:#fff}
+#sbStrip .s0{--dot:#ffc0bf}#sbStrip .s1{--dot:#8fdbcd}#sbStrip .s2{--dot:#ffc382}#sbStrip .s3{--dot:#b4d5ff}
+#sbTime{margin:3px 0 5px;gap:13px}
+#sbRange{flex:1;min-width:0;accent-color:var(--champagne);height:25px;margin:0}
+#sbTC{font:12px ui-monospace,monospace;white-space:nowrap;color:var(--champagne)}
+#sbTools button{flex:auto}
+#sbPanel{border-bottom:1px solid #fff2;margin-bottom:9px;padding-bottom:9px;max-height:39dvh;overflow-y:auto;overscroll-behavior:contain}
+#sbPanel .sbFields{display:grid;grid-template-columns:1.1fr 1fr 1.35fr .7fr;gap:6px;margin-bottom:8px}
+#sbPanel label{display:block;color:#d2e7e2;font-size:12px;min-width:0}
+#sbPanel select{width:100%;margin-top:5px;padding:6px;color:white;background:#fff1}
+#sbPanel .sbRow{flex-wrap:wrap}
+#sbPanel button{flex:1;font-size:12px;padding:6px 9px}
+#board #sbPreview{display:flex;width:100%;justify-content:space-between;align-items:center;margin:0 0 7px;letter-spacing:.6px;color:#ffdea2;min-height:31px;background:linear-gradient(100deg,#95643140,#22444452);border-color:#ffd48c52}
+#sbStatus:not(:empty){display:block;padding:7px 12px;text-align:center;background:#071a21c9;border-radius:15px;margin:0 auto;width:fit-content;max-width:90vw}
+#filmDialog{color:#fff9ec;padding:22px;width:min(416px,92vw);max-height:90dvh;border-radius:23px;background:linear-gradient(145deg,#204744,#102527 75%);border:1px solid #ffe6bb42;box-shadow:0 20px 85px #071c2580;pointer-events:auto;margin:auto;overflow:auto}
+#filmDialog::backdrop{background:#06191dc9;backdrop-filter:blur(9px)}
+#filmDialog h2{font:24px/1.4 Georgia,"Songti SC",serif;letter-spacing:3px;margin:5px 0 13px}
+#filmDialog small,#filmSpec{font:12px/1.6 system-ui;letter-spacing:1px;color:var(--champagne)}
+#filmOptions,#filmFooter{display:flex;gap:10px}
+#filmOptions label,#filmFooter button{flex:1}
+#filmDialog select{width:100%;display:block;margin:5px 0 12px}
+#filmPreview{display:block;width:100%;max-height:32dvh;margin:12px auto;border-radius:12px;background:#06191d}
+#filmMessage{color:#e1efea;opacity:1;line-height:1.65;margin:10px 0 16px;font-size:13px}
+#filmProgress{width:100%;accent-color:var(--champagne);height:8px}
+#filmDialog.busy{margin:auto auto max(9px,env(safe-area-inset-bottom));padding:14px 18px}
+#filmDialog.busy :is(#filmOptions,h2,small,#filmSpec){display:none}
+#filmDialog.busy::backdrop{background:transparent;backdrop-filter:none}
+#filmDialog.busy #filmMessage{margin:5px 0 8px}
+body.renderingFilm{background:#081718}body.renderingFilm main canvas{background:#081718;object-fit:contain;height:calc(100dvh - 138px)!important;width:100vw!important}
+body.renderingFilm #board>:not(dialog){visibility:hidden}
+@media(max-width:360px){#board #sbBar{padding-inline:8px;gap:4px}#board #sbBrand{letter-spacing:1px;font-size:16px}#board #sbBar button{padding:5px 7px}}
+#board.clean :is(#sbDock,#sbBrand,#sbLeave,#sbFilm){display:none}
+#board.clean #sbBar{justify-content:flex-end;background:none;opacity:.62}
+@media(max-width:650px){
+ #board{font-size:12px} #sbBar{padding-bottom:24px}#sbBrand{font-size:18px}
+ #board button{padding:6px 9px}#sbDock{padding:9px 10px}
+ #sbPanel .sbFields{grid-template-columns:1fr 1fr}
+ #sbTools{gap:4px}#sbTools button{padding:6px;flex:1}
+ #sbStrip{gap:4px}#sbStrip .swatch{font-size:11px;padding:4px 1px}
+ #sbStrip span{display:block}#sbPanel .sbRow{display:grid;grid-template-columns:repeat(4,1fr)}
+}
+@media(max-height:540px){
+ #sbBrand{font-size:17px}#sbBar{padding:6px 2% 9px}#sbTitle{display:inline;margin-left:10px}
+ #sbDock{bottom:5px;padding:6px;display:grid;grid-template-columns:1.2fr 1fr;align-items:center;gap:4px;width:min(94vw,810px)}
+ #sbTime{grid-row:2;grid-column:1/3;margin:0}#sbPanel:not([hidden]){grid-column:1/3;grid-row:1;margin:0}
+ #sbDock:has(#sbPanel:not([hidden])) #sbTime{grid-row:3}
+ #sbTools button,#sbStrip .swatch{font-size:11px;padding:3px 5px;min-height:30px}#sbStrip span{display:none}
+ #sbPanel .sbFields{grid-template-columns:repeat(4,1fr)}#sbPanel .sbRow{display:flex}
+}
+</style>
+<button id="movieDoor" disabled><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="9"/><path d="M8 6l6 4-6 4z" fill="currentColor"/></svg>四季映画</button>
+<section id="board" hidden aria-label="四季映画">
+ <dialog id="filmDialog" aria-labelledby="filmTitle" aria-describedby="filmMessage">
+   <small>四季映画　 /　24 FPS　 ·　仅在本机生成</small>
+   <h2 id="filmTitle">导出影片</h2>
+   <div id="filmOptions">
+     <label>画幅<select id="filmAspect"><option value="wide">横屏 16∶9</option><option value="tall">竖屏 9∶16</option></select></label>
+     <label>分辨率<select id="filmSize"><option value="360">轻量 360p</option><option value="720">高清 720p</option></select></label>
+   </div>
+   <div id="filmSpec"></div>
+   <video id="filmPreview" controls playsinline muted hidden></video>
+   <progress id="filmProgress" aria-label="导出进度" hidden></progress>
+   <p id="filmMessage" role="status"></p>
+   <div id="filmFooter"><button id="filmBack">返回</button><button id="filmAction" class="gold" disabled>开始导出</button></div>
+ </dialog>
+ <div id="sbBar"><div id="sbBrand">四季映画<span id="sbTitle"></span></div><button id="sbFilm" data-sb="film" class="gold">导出影片</button><button id="sbClean" data-sb="clean">净屏</button><button id="sbLeave" data-sb="leave">回庭 ↗</button></div>
+ <output id="sbStatus" role="status"></output>
+ <div id="sbDock">
+ <div id="sbPanel" hidden>
+ <button id="sbPreview" data-sb="preview"><span>✦　试映《掌心流萤》</span><span>10 秒　▶</span></button>
+ <div class="sbFields">
+ <label>季节<select id="sb-season"></select></label><label>动作<select id="sb-act"></select></label>
+ <label>运镜<select id="sb-camera"></select></label><label>镜头时长<select id="sb-seconds"></select></label>
+ </div>
+ <div class="sbRow">
+ <button data-sb="left">← 前移</button><button data-sb="right">后移 →</button><button data-sb="add">＋ 复制</button><button data-sb="remove">移除</button>
+ <button data-sb="undo">撤销</button><button data-sb="reset">原片</button><button data-sb="export">导出分镜</button><button data-sb="import">导入分镜</button>
+ <input id="sbFile" type="file" accept="application/json,.json" hidden>
+ </div></div>
+ <div id="sbStrip"></div>
+ <div id="sbTime"><input type="range" id="sbRange" aria-label="逐帧定位" min="0" step="1" value="0"><span id="sbTC"></span></div>
+ <div id="sbTools"><button id="sbPlay" class="gold" data-sb="play">Ⅱ 暂停</button><button data-sb="restart">重播</button><button id="sbEdit" data-sb="edit">编排</button><button data-sb="photo">4K 定格</button><button id="sbVideo" data-sb="video">无声录制</button></div>
+ </div>
+</section>
+
+<!-- Film export includes unmodified Mediabunny 1.66.8 (MPL 2.0). Source: https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz | License: https://mozilla.org/MPL/2.0/ -->
+<script>/*BOOT*/</script>
 <script>/*APP*/</script><style>
 #stage #tools [data-a=reel]{background:#943b2a;color:#fffbef}
 #stage #tools{display:flex;flex-wrap:wrap;justify-content:center;max-width:94vw;gap:3px}

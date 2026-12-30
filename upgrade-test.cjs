@@ -80,7 +80,7 @@ const old = require("./world/sample-v354.json");
     assert.equal(result.empty, undefined);
     assert.deepEqual(errors, []);
     console.log(
-      "3.5.4 to 3.7 passed: early save commit, old slot and backup untouched, furniture, garden, memories and real browser quota failure",
+      "3.5.4 to 4.2 passed: early save commit, old slot and backup untouched, furniture, garden, memories and real browser quota failure",
     );
   } finally {
     await b.close();

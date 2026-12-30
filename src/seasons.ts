@@ -18,15 +18,36 @@ export function atmosphere(
         mist: { value: new T.Color() },
         sun: { value: new T.Vector3() },
         power: { value: 0 },
+        skyTime: { value: 0 },
+        dusk: { value: 0 },
       },
       vertexShader: `varying vec3 path;
    void main(){path=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `varying vec3 path;uniform vec3 high,low,mist,sun;uniform float power;
+      fragmentShader: `varying vec3 path;uniform vec3 high,low,mist,sun;uniform float power,skyTime,dusk;
+   float hash21(vec2 p){
+      vec3 h=fract(p.xyx*vec3(.1031,.103,.0973));
+      h+=dot(h,h.yzx+33.33);return fract((h.x+h.y)*h.z);
+   }
+   float noise2(vec2 p){
+      vec2 k=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+      return mix(mix(hash21(k),hash21(k+vec2(1,0)),f.x),mix(hash21(k+vec2(0,1)),hash21(k+1.),f.x),f.y);
+   }
    void main(){vec3 d=normalize(path);float a=atan(d.z,d.x);
     float fade=1.-smoothstep(.15,.9,-d.y);
     float r=dot(d,sun);
     vec3 color=mix(low,high,smoothstep(-.08,.61,d.y));
     color+=power*vec3(1.,.78,.48)*(.64*pow(max(r,0.),20.)+2.5*pow(max(r,0.),1400.));
+    if(d.y>.02){
+      vec2 p=d.xz*vec2(2.7,4.6)/(d.y+.17)+vec2(.011*skyTime,0.);
+      float vapour=.62*noise2(p)+.26*noise2(p*2.3)+.12*noise2(p*5.6);
+      vec3 veil=mix(low,vec3(1.,.75,.49),power*.42);
+      color=mix(color,veil,smoothstep(.49,.78,vapour)*.46*smoothstep(.02,.2,d.y));
+      if(dusk>.1){
+        vec2 coord=d.xz/(.5+d.y)*280.;
+        float star=smoothstep(.995,1.,hash21(floor(coord)));
+        color+=vec3(.76,.85,1.)*dusk*star*(1.-smoothstep(.08,.46,length(fract(coord)-.5)))*smoothstep(.12,.44,d.y);
+      }
+    }
     for(int i=0;i<4;i++){
       float t=float(i),f=4.+t*2.;
       float h=.105-.051*t+.044*sin(f*a+t*3.)+.026*cos(a*17.+t)+.009*sin(a*51.+1.3*t)+.003*cos(114.*a);
@@ -241,6 +262,8 @@ export function atmosphere(
     u.sun.value.copy(sun).normalize();
     u.sun.value.y *= 0.31;
     u.sun.value.normalize();
+    u.skyTime.value = time;
+    u.dusk.value = dark && !weather ? 0.73 : 0;
     u.power.value = dark || weather ? 0 : late ? 1.2 : 0.62;
     u.high.value.set(
       dark ? 0x112342 : rainy ? 0x778890 : late ? 0x759bb3 : 0x5b9ec9,

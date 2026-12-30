@@ -14,9 +14,18 @@ import {
 import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
 
 // All taps use physical pixels. Full-image coordinates keep the falloff continuous
-// across the six overlapping tiles of a 4K photograph.
+// across overlapping tiles of a 4K photograph.
 export class Lens {
   enabled = false;
+  precision = true;
+  saver = false;
+  release() {
+    this.target?.dispose();
+    this.target = undefined;
+    this.quad?.dispose();
+    this.quad?.material.dispose();
+    this.quad = undefined;
+  }
   focus = 9;
   blur = 0;
   ev = 0;
@@ -27,14 +36,15 @@ export class Lens {
   private region = new Vector4();
   render(r: WebGLRenderer, s: Scene, c: PerspectiveCamera, island = false) {
     const photo = this.enabled && !island;
-    const stylized = this.look !== 0;
+    const stylized = this.look !== 0 && (!this.saver || !!c.view?.enabled);
     if (!stylized && (!photo || (!this.ev && !this.blur)))
       return r.render(s, c);
     if (!this.target) {
       this.target = new WebGLRenderTarget(1, 1, {
-        type: r.extensions.has("EXT_color_buffer_float")
-          ? HalfFloatType
-          : UnsignedByteType,
+        type:
+          this.precision && r.extensions.has("EXT_color_buffer_float")
+            ? HalfFloatType
+            : UnsignedByteType,
       });
       this.target.depthTexture = new DepthTexture(1, 1);
       this.quad = new FullScreenQuad(
@@ -77,12 +87,20 @@ export class Lens {
    vec4 center=texture2D(colorMap,v);
    vec3 c=center.rgb;
    if(coc>.08){
+     float taps=1.;
+     // Reject samples from an in-focus foreground silhouette against a
+     // defocused lake. Brighter points form a soft bokeh disc.
      for(int i=1;i<=16;i++){
        float a=float(i)*2.39996;
        vec2 dir=vec2(cos(a),sin(a))*sqrt(float(i)/16.);
-       c+=texture2D(colorMap,v+dir*coc/size).rgb;
+       vec2 hit=v+dir*coc/size;
+       float z2=linearZ(hit);
+       vec3 sampleC=texture2D(colorMap,hit).rgb;
+       float edge=1.-smoothstep(.06,.18,(z-z2)/max(z,.1));
+       float weight=edge*(1.+.54*smoothstep(.67,1.3,dot(sampleC,vec3(.22,.65,.13))));
+       taps+=weight;c+=weight*sampleC;
      }
-     c/=17.;
+     c/=taps;
    }else if(look>.5){
      // Reconstruct diagonal edges along their local tangent. Flat pixels are unfiltered.
      vec2 inv=1./size;
@@ -153,7 +171,7 @@ export class Lens {
     u.gain.value = photo ? 2 ** this.ev : 1;
     u.nearZ.value = c.near;
     u.farZ.value = c.far;
-    u.look.value = this.look;
+    u.look.value = stylized ? this.look : 0;
     u.px.value = Math.min(
       2.35,
       Math.max(0.85, Math.min(this.region.z, this.region.w) / 760),

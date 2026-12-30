@@ -1,3 +1,6 @@
+import type { performanceCue } from "./acting";
+import { meshDetail } from "./detail";
+import { FollowThrough } from "./secondary";
 import * as T from "three";
 import { textiles, thinPile, teabowl } from "./fur";
 const { sin, cos, PI, abs, pow, max, min } = Math,
@@ -43,7 +46,7 @@ export function actor(i: number, detail = 1) {
   function mat(c, rough = 0.84) {
     return new T.MeshStandardMaterial({ color: c, roughness: rough });
   }
-  const { soft, faceCloth, pile, motion } = textiles(id, color);
+  const { soft, faceCloth, pile, motion, warmth } = textiles(id, color);
   const ball = new T.SphereGeometry(1, compact ? 20 : 40, compact ? 14 : 28);
   function put(parent, geo, m, x = 0, y = 0, z = 0) {
     let o = new T.Mesh(geo, m);
@@ -72,6 +75,7 @@ export function actor(i: number, detail = 1) {
   }
   // Continuous lathed profiles, with an independently weighted upper section.
   const fuzz: T.Object3D[] = [];
+  const surfaces = meshDetail();
   function plush(
     parent,
     points,
@@ -122,7 +126,10 @@ export function actor(i: number, detail = 1) {
         color: col,
       }))
         geo.setAttribute(key, new T.Float32BufferAttribute(a, 3));
-      if (!hairs) geo.setIndex(index);
+      if (!hairs) {
+        geo.setIndex(index);
+        surfaces.add(geo, n, h);
+      }
       let obj;
       if (parts) {
         geo.setAttribute("skinIndex", new T.Uint16BufferAttribute(skin, 4));
@@ -303,6 +310,7 @@ export function actor(i: number, detail = 1) {
   geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
   geo.setAttribute("color", new T.Float32BufferAttribute(tint, 3));
   geo.setIndex(idx);
+  surfaces.add(geo, segments, rings, true);
   geo.computeVertexNormals();
   put(face, geo, faceCloth);
   // A rolled fabric binding follows the outer face profile, with a fine
@@ -429,6 +437,20 @@ export function actor(i: number, detail = 1) {
       clearcoatRoughness: 0.095,
       envMapIntensity: 1.18,
     });
+    // Sliding reflections on the curved glasses stay in world space.
+    smoked.customProgramCacheKey = () => "smoked39";
+    smoked.onBeforeCompile = (s) => {
+      s.fragmentShader = s.fragmentShader.replace(
+        "#include <opaque_fragment>",
+        `
+       vec3 reflected=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+       float panes=smoothstep(.018,.052,reflected.y)*(1.-smoothstep(.32,.37,reflected.y));
+       float sash=abs(fract(reflected.x*5.+.33)-.5);
+       float stripe=exp(-40.*abs(reflected.y-.23+.17*reflected.x));
+       outgoingLight+=vec3(.029,.055,.069)*panes*(1.-smoothstep(.38,.48,sash))+.12*stripe*vec3(1.,.86,.67);
+       #include <opaque_fragment>`,
+      );
+    };
     for (let sign of [-1, 1]) {
       let lens = joint(
         specs,
@@ -532,8 +554,83 @@ export function actor(i: number, detail = 1) {
       e.position.z = front(e.position.x, e.position.y);
     });
   }
-  function pose(action, t, strength = 1) {
+  const follow = new FollowThrough(i);
+  // Made on demand for seasonal close-ups. Standard game and baked rigs
+  // keep their existing hierarchy and animations.
+  let lids: T.Mesh[] | undefined;
+  const makeLids = () =>
+    eyes.map(() => {
+      const lid = tube(
+        face,
+        Array.from({ length: 9 }, (_, k) => {
+          const x = (k - 4) * 0.009;
+          return V(x, 0.009 - 0.015 * (x / 0.036) ** 2, -0.36 * x * x);
+        }),
+        0.0054,
+        mouth,
+      );
+      lid.name = id + "_HappyLid";
+      return lid;
+    });
+  function perform(cue: ReturnType<typeof performanceCue>, palm: T.Vector3) {
+    const { yaw, pitch, roll, joy, reach, lift, bow } = cue;
+    head.rotation.y += yaw;
+    head.rotation.x += pitch;
+    head.rotation.z += roll;
+    body.rotation.x += 0.47 * bow + 0.052 * reach;
+    body.rotation.y += yaw * 0.26;
+    smile.scale.x *= 1 + joy * (pink ? 0.15 : 0.24);
+    smile.scale.y *= 1 + joy * 0.66;
+    smile.position.y += 0.007 * joy;
+    warmth.value = joy;
+    motion.value.x += cue.breeze;
+    motion.value.y += lift * 0.005;
+    specs.position.y += 0.011 * joy - 0.009 * bow;
+    specs.rotation.z -= roll * 0.15;
+    ears.forEach(
+      (e, k) =>
+        (e.rotation.z +=
+          (k ? 1 : -1) * (0.09 * joy - 0.14 * bow + 0.11 * lift)),
+    );
+    if (yaw || pitch) look(yaw * 0.05, -pitch * 0.047);
+    if (!pink && cue.eyes > 0) {
+      lids ??= makeLids();
+      eyes.forEach((eye, k) => {
+        const lid = lids[k];
+        lid.position.copy(eye.position);
+        lid.position.z += 0.006;
+        lid.rotation.y = k ? 0.13 : -0.13;
+        lid.scale.y = 0.42 + 0.66 * cue.eyes;
+        eye.scale.y = Math.max(0.07, eye.scale.y * (1 - cue.eyes));
+        lid.visible = cue.eyes > 0.79;
+        eye.visible = !lid.visible;
+      });
+    }
+    const sign = pink ? -1 : 1;
+    const { arm, end } = arms[pink ? 0 : 1];
+    if (reach > 0) {
+      arm.rotation.y = -sign * 1.42 * reach;
+      arm.rotation.z = T.MathUtils.lerp(
+        arm.rotation.z,
+        sign * (1.595 + 0.187 * lift),
+        reach,
+      );
+      end.rotation.z = sign * (-0.127 + 0.54 * reach + 0.08 * lift);
+      end.rotation.x = -0.088 + 0.088 * reach;
+    }
+    if (bow > 0) {
+      for (const { arm } of arms) arm.rotation.x -= 0.51 * bow;
+    }
+    end.localToWorld(palm.set(0, -0.227, 0));
+  }
+  function pose(action, t, strength = 1, live = false) {
     hiddenBowl();
+    warmth.value = 0;
+    smile.position.y = -0.067;
+    if (lids) {
+      for (const lid of lids) lid.visible = false;
+      for (const eye of eyes) eye.visible = true;
+    }
     let q = t / lengths[action],
       u = tau * q,
       ramp = smooth(q * 5) * smooth((1 - q) * 5) * strength;
@@ -555,7 +652,9 @@ export function actor(i: number, detail = 1) {
         0.7 * Math.exp(-(((q - 0.727) / 0.058) ** 2)));
     let beat = sin(u * 4),
       hit = smooth((q - 0.18) * 5) * smooth((0.79 - q) * 5) * high;
-    const rest = sin(tau * (q + i * 0.23));
+    const rest = live
+      ? sin((1.54 - i * 0.11) * follow.phase + i * 1.41)
+      : sin(tau * (q + i * 0.23));
     const settle = 0.64 * sin(u - 0.31 + i) + 0.36 * sin(2 * u - 0.46);
     const impulse = jump * (sin(PI * air * 2) - squat * 0.48);
     motion.value.set(
@@ -564,6 +663,10 @@ export function actor(i: number, detail = 1) {
       -0.003 * walk - 0.0025 * bow,
       u * (action === 1 ? 1 : 2) + i,
     );
+    if (live) {
+      motion.value.x += follow.lean * 0.05 + follow.gust;
+      motion.value.w = follow.phase * 3.2 + i;
+    }
     const sway = (action === 0 ? 0.016 : 0.003) * settle;
     root.position.set(
       sway +
@@ -594,6 +697,10 @@ export function actor(i: number, detail = 1) {
         0.108 * sleep +
         0.07 * dance * sin(4 * u - 0.6),
     );
+    if (live) {
+      head.rotation.z += follow.lean * 0.31;
+      head.rotation.y += follow.lean * 0.62;
+    }
     const attend = smooth((q - 0.09) * 18) - smooth((q - 0.55) * 13);
     look(
       0.009 * (pink ? -1 : 1) * attend + 0.004 * wave,
@@ -601,9 +708,10 @@ export function actor(i: number, detail = 1) {
     );
     smile.scale.x = 1 + 0.084 * wave + 0.067 * dance - 0.15 * sleep;
     smile.rotation.z = 0.04 * settle + 0.036 * wave;
-    let blink =
-      1 -
-      smooth((0.073 - abs(t - lengths[action] * (0.34 + i * 0.25))) / 0.056);
+    let blink = live
+      ? follow.lids
+      : 1 -
+        smooth((0.073 - abs(t - lengths[action] * (0.34 + i * 0.25))) / 0.056);
     for (let eye of eyes)
       eye.scale.y = max(
         0.083,
@@ -667,6 +775,8 @@ export function actor(i: number, detail = 1) {
             0.08 * impulse +
             0.045 * step +
             0.18 * sin(4 * u - 0.4) * dance);
+        if (live)
+          ears[k].rotation.z += follow.lean * (k ? 0.85 : 1) + follow.gust * 3;
         ears[k].position.y =
           0.693 +
           0.005 * settle -
@@ -795,7 +905,18 @@ export function actor(i: number, detail = 1) {
     head.rotation.x += Math.abs(amount) * 0.082 * Math.sin(sync * 6);
     smile.scale.y += Math.abs(amount) * 0.26;
   }
-  return { p, pose, rig, fuzz, contact, glance, includeProps };
+  return {
+    p,
+    pose,
+    rig,
+    fuzz,
+    contact,
+    glance,
+    perform,
+    includeProps,
+    follow,
+    surfaces,
+  };
 }
 export function clip(a, index) {
   a.includeProps();
