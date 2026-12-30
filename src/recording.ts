@@ -3,6 +3,7 @@ export function recorder(
   canvas: HTMLCanvasElement,
   save: (blob: Blob, name: string) => void,
   notify: (s: string) => void,
+  inStoryboard: () => boolean,
 ) {
   const button = document.querySelector<HTMLButtonElement>("#stopClip")!;
   const type =
@@ -88,7 +89,11 @@ export function recorder(
       const update = () => {
         const elapsed = Math.floor((performance.now() - at) / 1000);
         button.textContent = "●  停止并保存　" + elapsed + " / 30 秒";
-        if (elapsed >= 30) stop();
+        if (elapsed >= 30) {
+          // Five six-second shots can reach the limit before the last draw.
+          if (inStoryboard()) finishShortTake({ includeNextFrame: true });
+          else stop();
+        }
       };
       tick = window.setInterval(update, 250);
       update();

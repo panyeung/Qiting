@@ -16,6 +16,9 @@ const timers = new Map(),
   messages = [];
 let trackStops = 0,
   requests = 0,
+  now = 0,
+  inStoryboard = false,
+  update,
   timeoutMs,
   current;
 const track = {
@@ -29,7 +32,10 @@ const track = {
 const stream = { getTracks: () => [track], getVideoTracks: () => [track] };
 canvas.captureStream = () => stream;
 doc.querySelector = () => button;
-windowStub.setInterval = () => 11;
+windowStub.setInterval = (f) => {
+  update = f;
+  return 11;
+};
 windowStub.setTimeout = (f, ms) => {
   timeoutMs = ms;
   timers.set(1, f);
@@ -60,12 +66,21 @@ new Function(
   "document",
   "MediaRecorder",
   "clearTimeout",
+  "performance",
   bundle,
-)(api, windowStub, doc, TestRecorder, (id) => timers.delete(id));
+)(
+  api,
+  windowStub,
+  doc,
+  TestRecorder,
+  (id) => timers.delete(id),
+  { now: () => now },
+);
 const r = api.exports.recorder(
   canvas,
   (blob) => downloads.push(blob.size),
   (msg) => messages.push(msg),
+  () => inStoryboard,
 );
 r.start();
 button.onclick();
@@ -148,3 +163,27 @@ assert.equal(trackStops, stopsBeforeLoss + 1);
 assert.equal(downloads.at(-1), 11);
 assert.equal(timers.size, 0);
 console.log("Storyboard end requests the last frame even after earlier chunks");
+
+// The 30-second clock can run before the final draw of a five-shot board.
+r.start();
+current.push("camera");
+now += 30000;
+update();
+assert.equal(r.active(), false);
+assert.equal(timers.size, 0);
+inStoryboard = true;
+r.start();
+current.push("first");
+const beforeLimit = requests;
+now += 30000;
+update();
+assert(r.active(), "30-second limit preempted the last storyboard frame");
+assert.equal(requests, beforeLimit + 1);
+assert.equal(timeoutMs, 500);
+r.finishShortTake({ includeNextFrame: true });
+assert.equal(requests, beforeLimit + 1);
+current.push("last");
+assert.equal(downloads.at(-1), 9);
+assert.equal(r.active(), false);
+assert.equal(timers.size, 0);
+console.log("Only a storyboard drains its last frame at the recording limit");
