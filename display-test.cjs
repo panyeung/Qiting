@@ -134,6 +134,40 @@ const { pathToFileURL } = require("node:url");
     assert.equal(retried.restores, 1);
     assert.deepEqual(errors, []);
     console.log("First three frames blank, recovered");
+    // Repeat the blank startup, but simulate a WebView that stops delivering
+    // animation frames during the switch to eco. Timers still run.
+    await p.addInitScript(() => {
+      const request = window.requestAnimationFrame.bind(window);
+      const pending = [];
+      let stalled = false;
+      window.requestAnimationFrame = (callback) =>
+        request((now) => {
+          if (document.querySelector("#launchGuard")?.dataset.state === "fallback")
+            stalled = true;
+          if (stalled) pending.push(callback);
+          else callback(now);
+        });
+      window.resumeFrames = () => {
+        window.requestAnimationFrame = request;
+        pending.forEach(request);
+      };
+    });
+    await p.reload();
+    await p.waitForFunction(
+      () => document.querySelector("#launchGuard").dataset.state === "fallback",
+      null,
+      { polling: 100 },
+    );
+    assert.equal(await p.locator("#guardRetry").isVisible(), false);
+    await p.locator("#guardRetry").waitFor({ state: "visible", timeout: 16000 });
+    assert(await p.locator("#guardCopy").isVisible());
+    assert.equal((await state()).ready, false);
+    await p.evaluate(() => window.resumeFrames());
+    await ready();
+    assert.equal(await p.locator("#launchGuard").isVisible(), false);
+    assert.equal((await state()).restores, 1);
+    assert.deepEqual(errors, []);
+    console.log("Stalled eco switch offers retry and accepts a late frame");
     await p.close();
     const fail = await b.newPage({ viewport: { width: 390, height: 844 } });
     await fail.addInitScript(() => {
