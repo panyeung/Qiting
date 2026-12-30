@@ -159,7 +159,9 @@ export function atmosphere(
     indices: number[];
   }> = [];
   garden.traverse((part: any) => {
-    if (!part.isMesh || !part.parent.name.startsWith("Canopy_season")) return;
+    const low = part.parent.name === "Waterfront planting";
+    if (!part.isMesh || (!low && !part.parent.name.startsWith("Canopy_season")))
+      return;
     const input = part.geometry.attributes.position,
       colors = part.geometry.attributes.color;
     const indices = [],
@@ -185,7 +187,11 @@ export function atmosphere(
        if(shape<.245)discard;`,
         );
     };
-    for (let i = 0; i < input.count; i += mobile ? 18 : 6) {
+    for (
+      let i = 0;
+      i < input.count;
+      i += low ? (mobile ? 6 : 3) : mobile ? 18 : 6
+    ) {
       const j = i + Math.floor(rand() * 3),
         k = j - (j % 3);
       if (k + 2 >= input.count) break;
@@ -213,13 +219,14 @@ export function atmosphere(
         clock: t,
         light: { value: 1 },
         vh: { value: innerHeight },
+        leafSize: { value: low ? 0.59 : 1 },
         conditions: climate,
       },
       vertexColors: true,
-      vertexShader: `uniform float clock,vh;uniform vec3 conditions;varying vec3 rgb;
+      vertexShader: `uniform float clock,vh,leafSize;uniform vec3 conditions;varying vec3 rgb;
      void main(){vec3 p=position;float k=sin(p.x*7.2+p.z*9.);p.x+=(.048+.096*conditions.x)*sin(clock*1.7+p.x*.8+p.z*.32+k*.5);
      vec4 v=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;
-     gl_PointSize=clamp(vh*projectionMatrix[1][1]*(.36+.13*k)/(-v.z),1.,110.);
+     gl_PointSize=clamp(leafSize*vh*projectionMatrix[1][1]*(.36+.13*k)/(-v.z),1.,110.);
      rgb=mix(color,vec3(.85,.92,.97),.8*conditions.y)*(.93+k*.34);}`,
       fragmentShader: `uniform sampler2D leaf;uniform float light;varying vec3 rgb;
      void main(){vec4 l=texture2D(leaf,gl_PointCoord);if(l.a<.5)discard;
@@ -229,7 +236,8 @@ export function atmosphere(
     });
     const obj = new T.Points(geo, material);
     obj.onBeforeRender = (renderer) => {
-      material.uniforms.vh.value = renderer.domElement.height;
+      material.uniforms.vh.value =
+        renderer.getRenderTarget()?.height || renderer.domElement.height;
     };
     obj.name = "Seasonal sprays";
     obj.raycast = () => {};
