@@ -35,7 +35,7 @@ const assert = require("node:assert/strict");
       });
       const tx = db.transaction("world", "readwrite"),
         store = tx.objectStore("world");
-      const req = store.get(301);
+      const req = store.get(401);
       let old;
       req.onsuccess = () => {
         old = req.result;
@@ -56,7 +56,7 @@ const assert = require("node:assert/strict");
     await click('[data-a="menu"][data-i="6"]');
     await click('[data-a="slot"][data-i="1"]');
     await until(() => MuseBridge.read().people[0].bond === 83);
-    assert.equal(await p.evaluate(() => MuseBridge.read().release), "3.5.4");
+    assert.equal(await p.evaluate(() => MuseBridge.read().release), "3.7.0");
     await click("#islandOpen");
     await until(() => MuseBridge.read().island.active);
     assert.equal((await island()).loaded, 0);
@@ -98,7 +98,7 @@ const assert = require("node:assert/strict");
         r.onsuccess = () => resolve(r.result);
       });
       const records = await Promise.all(
-        [202, 302].map(
+        [202, 402].map(
           (key) =>
             new Promise((resolve) => {
               const r = db.transaction("world").objectStore("world").get(key);
@@ -115,7 +115,7 @@ const assert = require("node:assert/strict");
     assert.equal(await p.evaluate(() => MuseBridge.together("matcha")), true);
     assert.deepEqual(errors, []);
     console.log(
-      "Island 3.4: 202 -> 302, two walkers, routes, seasons, flowers, home and LOD OK",
+      "Island 3.4: 202 -> 402, two walkers, routes, seasons, flowers, home and LOD OK",
       detail,
     );
   } finally {

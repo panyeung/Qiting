@@ -1,4 +1,15 @@
 import { furnish } from "./pavilions";
+import {
+  timber,
+  woods,
+  linen,
+  upholstery,
+  padGeometry,
+  panel,
+  surfaceFrame,
+  waterSurface,
+} from "./upholstery";
+import type { Walker } from "./travel";
 import { covered, wingAt } from "./layout";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -63,7 +74,6 @@ const bulb = new T.MeshStandardMaterial({
   emissive: 0xffb752,
   emissiveIntensity: 0.85,
 });
-const clock = { value: 0 };
 const water = new T.MeshStandardMaterial({
   color: 0x338d8c,
   roughness: 0.18,
@@ -71,70 +81,79 @@ const water = new T.MeshStandardMaterial({
 });
 const steamWater = water.clone();
 steamWater.color.setHex(0x78b5a6);
-for (let mat of [water, steamWater]) {
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.tLake = clock;
-    shader.vertexShader =
-      "varying vec3 lakePosition;\n" +
-      shader.vertexShader.replace(
-        "#include <begin_vertex>",
-        "#include <begin_vertex>\nlakePosition=position;",
-      );
-    shader.fragmentShader =
-      "varying vec3 lakePosition;uniform float tLake;\n" +
-      shader.fragmentShader.replace(
-        "#include <color_fragment>",
-        `#include <color_fragment>
-  vec2 p=lakePosition.xz;
-  float t=tLake;
-  float n=sin(p.y*8.0+sin(p.x*3.5+t)+t*1.5)+sin((p.x+p.y)*4.1-t*.74)+sin(p.y*22.0+p.x*3.3+t*2.0)*.4;
-  float glow=smoothstep(1.35,2.35,n);
-  diffuseColor.rgb=diffuseColor.rgb*(.88+.085*n)+vec3(.21,.28,.24)*glow;
-  `,
-      );
-  };
-}
+waterSurface(water, false);
+waterSurface(steamWater, true);
 const tim = 0x673e2b,
   cedar = 0xb67a4f,
   black = 0x302d2a,
   slate = 0x303c42,
   sand = 0xe6d5b6,
   silk = 0xfff2d9;
-const box = new T.BoxGeometry(),
+const pad = padGeometry(),
+  box = new T.BoxGeometry(),
   cyl = new T.CylinderGeometry(0.5, 0.5, 1, 18),
   sphere = new T.SphereGeometry(0.5, 14, 10),
   rock = new T.IcosahedronGeometry(0.5, 0),
-  leaf = new T.DodecahedronGeometry(0.5),
+  leaf = new T.IcosahedronGeometry(0.5, 1),
   round = new RoundedBoxGeometry(1, 1, 1, 2, 0.14);
+// Continuous rounded normals keep the sun moving smoothly over the irregular crowns.
+const crown = leaf.getAttribute("position"),
+  crownNormal = leaf.getAttribute("normal");
+for (let i = 0; i < crown.count; i++) {
+  const x = crown.getX(i),
+    y = crown.getY(i),
+    z = crown.getZ(i);
+  const bump =
+    1 +
+    0.105 * sin(11 * x + 3 * y) * cos(13 * z - 6 * y) +
+    0.052 * sin(17 * y + 8 * z);
+  crown.setXYZ(i, x * bump, y * bump, z * bump);
+  crownNormal.setXYZ(i, 2 * x, 2 * y, 2 * z);
+}
 let batches = new Map<T.Group, Map<any, T.BufferGeometry[]>>();
-function shape(p, g, x, y, z, w, h, d, col, rx = 0, ry = 0, rz = 0) {
+function shape(
+  p,
+  g,
+  x,
+  y,
+  z,
+  w,
+  h,
+  d,
+  col,
+  rx = 0,
+  ry = 0,
+  rz = 0,
+  finish?: T.Material,
+) {
   let geo = g.index ? g.toNonIndexed() : g.clone();
   geo.scale(w, h, d);
   geo.rotateX(rx);
   geo.rotateY(ry);
   geo.rotateZ(rz);
   geo.translate(x, y, z);
-  let key = typeof col === "number" ? 0 : col;
+  const dyed = typeof col === "number";
+  const key = dyed ? finish || (woods.has(col) ? timber : 0) : col;
   if (!batches.has(p)) batches.set(p, new Map());
   let m = batches.get(p);
   if (!m.has(key)) m.set(key, []);
   let pos = geo.attributes.position,
     uv = geo.attributes.uv as T.BufferAttribute,
     n = geo.attributes.normal;
-  if (key === 0) {
+  if (dyed) {
     let a = new Float32Array(pos.count * 3),
       color = new T.Color(col);
     for (let i = 0; i < a.length; i += 3) color.toArray(a, i);
     geo.setAttribute("color", new T.BufferAttribute(a, 3));
-    geo.deleteAttribute("uv");
-  } else if (col !== glass)
+    if (!key) geo.deleteAttribute("uv");
+  }
+  if (key && col !== glass)
     for (let i = 0; i < pos.count; i++) {
       let hor = Math.abs(n.getY(i)) > 0.61;
-      uv.setXY(
-        i,
-        Math.abs(n.getX(i)) > 0.61 ? pos.getZ(i) : pos.getX(i),
-        hor ? pos.getZ(i) : pos.getY(i),
-      );
+      const a = Math.abs(n.getX(i)) > 0.61 ? pos.getZ(i) : pos.getX(i);
+      const b = hor ? pos.getZ(i) : pos.getY(i);
+      const vertical = key === timber && h > Math.max(w, d);
+      uv.setXY(i, vertical ? b : a, vertical ? a : b);
     }
   m.get(key).push(geo);
 }
@@ -145,6 +164,10 @@ const C = (p, x, y, z, w, h, d, col, rx = 0, ry = 0, rz = 0) =>
 const S = (p, x, y, z, w, h, d, col) => shape(p, sphere, x, y, z, w, h, d, col);
 const R = (p, x, y, z, w, h, d, col, rx = 0, ry = 0, rz = 0) =>
   shape(p, round, x, y, z, w, h, d, col, rx, ry, rz);
+const U = (p, x, y, z, w, h, d, col, rx = 0, ry = 0, rz = 0) =>
+  shape(p, pad, x, y, z, w, h, d, col, rx, ry, rz, upholstery);
+const L = (p, x, y, z, w, h, d, col, rx = 0, ry = 0, rz = 0) =>
+  shape(p, box, x, y, z, w, h, d, col, rx, ry, rz, linen);
 function beam(p, a, b, r, c) {
   let dir = b.clone().sub(a),
     mid = b.clone().lerp(a, 0.5),
@@ -293,6 +316,15 @@ function lamp(p, x, z, y = 0) {
   for (let a of [-0.22, 0.22])
     for (let b of [-0.22, 0.22])
       B(p, x + a, y + 0.94, z + b, 0.045, 0.54, 0.045, tim);
+  for (const v of [-0.105, 0.105]) {
+    B(p, x, y + 0.94 + v, z, 0.473, 0.016, 0.473, 0x6e4727);
+    for (const side of [-0.23, 0.23]) {
+      B(p, x + v, y + 0.94, z + side, 0.012, 0.47, 0.012, 0x775030);
+      B(p, x + side, y + 0.94, z + v, 0.012, 0.47, 0.012, 0x775030);
+    }
+  }
+  B(p, x, y + 0.69, z, 0.55, 0.06, 0.55, tim);
+  B(p, x, y + 1.157, z, 0.64, 0.04, 0.64, 0x956543);
   B(p, x, y + 1.22, z, 0.73, 0.11, 0.73, slate);
   B(p, x, y + 1.34, z, 0.39, 0.14, 0.39, slate);
 }
@@ -328,6 +360,28 @@ for (let i = 0; i < 84; i++) {
   let h = 0.43 + rand() * 0.92;
   shape(g, rock, x, 0.23, z, 1.58, h, 1.36, rough, rand(), a, rand());
   if (i % 3 === 0) shrub(x, 0.55 * cos(a) + z, 0.91 + rand());
+  if (i % 12 === 1) {
+    const fx = x * 0.84 - 0.96,
+      fz = 7 + (z - 7) * 0.81;
+    for (let k = 0; k < 14; k++) {
+      const alpha = (k * PI) / 3.5 + 0.31 * (k % 2),
+        r = k < 7 ? 0.081 : 0.041;
+      shape(
+        gardenFine,
+        sphere,
+        fx + sin(alpha) * r,
+        k < 7 ? 0.25 : 0.277,
+        fz + cos(alpha) * r,
+        0.088,
+        0.036,
+        k < 7 ? 0.164 : 0.114,
+        k < 7 ? 0xffb2c0 : 0xffe8dd,
+        k < 7 ? -0.44 : -0.93,
+        alpha,
+      );
+    }
+    shape(gardenFine, sphere, fx, 0.305, fz, 0.077, 0.061, 0.077, 0xf9b239);
+  }
   if (i % 4 === 1)
     C(
       gardenFine,
@@ -492,6 +546,10 @@ for (let i = 0; i <= 1; i++) {
 facade(walls, -0.7, f, -5, 6.6, 3.57, 5);
 facade(walls, 6.7, f, -5, 2.6, 3.57, 2);
 facade(screen, 2, u, -5, 12, 3.17, 8);
+for (const x of [-3.54, 2.06, 5.91, 7.54])
+  panel(walls, x, f + 1.77, -5.19, 0.68, 3.25, 0xf1dfbc);
+for (const x of [-3.5, 7.5, 8.53, 15.45])
+  panel(screen, x, u + 1.56, x < 8 ? -5.19 : -3.19, 0.77, 2.91, 0xe4d1ae);
 for (let x of [-4, 8]) B(screen, x, u + 1.6, -6.5, 0.1, 3.2, 3, glass);
 for (let x of [-4, 2.6, 5.4, 8])
   B(walls, x, 4.26, -4.91, 0.21, 6.72, 0.24, tim);
@@ -627,12 +685,12 @@ function display(p, x, y, z, w) {
     );
 }
 function couch(p, x, y, z, col) {
-  R(p, x, y + 0.32, z, 4.46, 0.53, 1.34, col);
-  R(p, x, y + 0.78, z - 0.54, 4.45, 0.91, 0.4, col, -0.13);
+  U(p, x, y + 0.32, z, 4.46, 0.53, 1.34, col);
+  U(p, x, y + 0.78, z - 0.54, 4.45, 0.91, 0.4, col, -0.13);
   for (let i of [-1, 1]) {
-    R(p, x + i * 2.054, y + 0.58, z, 0.36, 0.69, 1.4, col);
-    R(p, x + i * 0.93, y + 0.558, z + 0.1, 1.84, 0.262, 1.03, silk);
-    R(
+    U(p, x + i * 2.054, y + 0.58, z, 0.36, 0.69, 1.4, col);
+    U(p, x + i * 0.93, y + 0.558, z + 0.1, 1.84, 0.262, 1.03, silk);
+    U(
       p,
       x + i * 1.47,
       y + 0.978,
@@ -648,7 +706,7 @@ function couch(p, x, y, z, col) {
   }
 }
 function chair(p, x, y, z, dir = 1) {
-  R(p, x, y + 0.49, z, 0.87, 0.19, 0.79, sand);
+  U(p, x, y + 0.49, z, 0.87, 0.19, 0.79, sand);
   R(p, x, y + 0.81, z + 0.35 * dir, 0.82, 0.73, 0.145, tim);
   for (let a of [-1, 1])
     for (let j of [-1, 1])
@@ -662,7 +720,7 @@ function bath(p, x, y, z) {
   B(p, x - 0.97, y + 1.13, z, 0.31, 0.088, 0.096, black);
 }
 const a = interior;
-B(a, -0.19, f + 0.019, -9, 6.06, 0.035, 4.76, 0xa79d87);
+L(a, -0.19, f + 0.019, -9, 6.06, 0.035, 4.76, 0xa79d87);
 for (let x of [-3.08, 2.7]) B(a, x, f + 0.041, -9, 0.056, 0.01, 4.66, sand);
 couch(a, -0.29, f, -10.65, sand);
 for (let j of [-1, 1]) {
@@ -734,7 +792,7 @@ for (let i = 0; i < 2; i++)
 C(a, 10, f + 0.43, -2.18, 0.55, 0.48, 0.55, black);
 C(a, 10, f + 0.71, -2.18, 1.52, 0.086, 1.52, tim);
 for (let j of [-1, 1])
-  R(a, 10, f + 0.26, -2.18 + j * 1.22, 0.85, 0.15, 0.76, 0x68816b);
+  U(a, 10, f + 0.26, -2.18 + j * 1.22, 0.85, 0.15, 0.76, 0x68816b);
 // Stairs rise from south to north through a true gap in the upper slab.
 for (let j = 0; j < 20; j++) {
   let y = f + 0.18 * (j + 1),
@@ -759,10 +817,10 @@ function suite(x, pink) {
       0.1,
       pink ? 0xba7577 : cedar,
     );
-  R(loft, x, u + 0.355, -11.85, 3.26, 0.71, 3.26, silk);
-  R(loft, x, u + 0.782, -11.29, 3.29, 0.37, 2.28, col);
+  U(loft, x, u + 0.355, -11.85, 3.26, 0.71, 3.26, silk);
+  U(loft, x, u + 0.782, -11.29, 3.29, 0.37, 2.28, col);
   for (let j of [-1, 1]) {
-    R(loft, x + j * 0.74, u + 0.852, -12.86, 1.34, 0.39, 0.79, silk, -0.16);
+    U(loft, x + j * 0.74, u + 0.852, -12.86, 1.34, 0.39, 0.79, silk, -0.16);
     C(loft, x + j * 2.25, u + 0.41, -12.91, 0.85, 0.81, 0.85, tim);
     S(loft, x + j * 2.25, u + 1.08, -12.91, 0.52, 0.5, 0.52, bulb);
   }
@@ -807,12 +865,12 @@ for (let [x, col] of [
   [-0.72, 0x91754e],
   [12.18, 0xba6e82],
 ]) {
-  R(loft, x, u + 0.992, -12.18, 3.25, 0.12, 0.39, silk);
-  R(loft, x, u + 0.981, -10.68, 3.33, 0.067, 0.67, col);
+  U(loft, x, u + 0.992, -12.18, 3.25, 0.12, 0.39, silk);
+  U(loft, x, u + 0.981, -10.68, 3.33, 0.067, 0.67, col);
   for (let j = -8; j <= 8; j++)
     B(loft, x + j * 0.18, u + 1.021, -10.68, 0.024, 0.014, 0.63, sand);
   for (let j of [-1, 1]) {
-    R(
+    U(
       loft,
       x + j * 0.47,
       u + 1.12,
@@ -903,7 +961,7 @@ for (let j of [-1, 1])
       B(a, x + offset, f + 0.929, z, 0.016, 0.022, 0.38, black);
   }
 for (let j = 0; j < 3; j++) {
-  R(spa, -19.64, 0.61 + j * 0.12, -12.28 + j * 0.024, 1.2, 0.115, 0.55, silk);
+  U(spa, -19.64, 0.61 + j * 0.12, -12.28 + j * 0.024, 1.2, 0.115, 0.55, silk);
   C(spa, -12.33 + j * 0.6, 0.69, -12.15, 0.49, 0.48, 0.49, cedar);
   C(spa, -12.33 + j * 0.6, 0.935, -12.15, 0.401, 0.012, 0.401, 0x593629);
 }
@@ -966,15 +1024,15 @@ B(roof, -6.88, 7.71, -7.4, 6.55, 0.18, 0.16, cedar);
 B(eaves, -6.9, 4.42, -6.39, 6.22, 0.28, 3.98, slate);
 B(eaves, -6.9, 4.27, -4.48, 6.22, 0.054, 0.068, bulb);
 B(a, -6.7, f + 1.68, -13.8, 5.29, 3.36, 0.2, 0x30292a);
-B(a, -6.7, f + 0.04, -11.12, 5.04, 0.07, 4.99, 0x6d4042);
+L(a, -6.7, f + 0.04, -11.12, 5.04, 0.07, 4.99, 0x6d4042);
 display(a, -6.7, f + 1.77, -13.6, 3.84);
 for (const s of [-1, 1]) {
   const x = -6.7 + s * 0.88;
-  R(a, x, f + 0.32, -9.45, 1.62, 0.57, 1.38, 0x73323a);
-  R(a, x, f + 0.89, -8.96, 1.61, 1.13, 0.38, 0x73323a, 0.09);
-  R(a, x, f + 0.63, -9.55, 1.32, 0.24, 1.07, 0xba6462);
+  U(a, x, f + 0.32, -9.45, 1.62, 0.57, 1.38, 0x73323a);
+  U(a, x, f + 0.89, -8.96, 1.61, 1.13, 0.38, 0x73323a, 0.09);
+  U(a, x, f + 0.63, -9.55, 1.32, 0.24, 1.07, 0xba6462);
   for (const j of [-1, 1])
-    R(a, x + j * 0.745, f + 0.68, -9.5, 0.19, 0.4, 1.19, 0x984748);
+    U(a, x + j * 0.745, f + 0.68, -9.5, 0.19, 0.4, 1.19, 0x984748);
   for (let j = 0; j < 4; j++)
     B(
       a,
@@ -1058,6 +1116,9 @@ export const galleryLamps = furnish({
   C,
   S,
   R,
+  U,
+  L,
+  panel,
   beam,
   shape,
   canopy,
@@ -1090,8 +1151,17 @@ for (let [parent, byMaterial] of batches)
   }
 batches.clear();
 export let openness = 0;
-export function animateEstate(t, dt, people, dist, mode, eye = null) {
-  clock.value = t;
+export function animateEstate(
+  t,
+  dt,
+  people,
+  dist,
+  mode,
+  eye = null,
+  walkers: Walker[] = [],
+  weather = 0,
+) {
+  surfaceFrame(t, dt, walkers, weather);
   let open =
     mode === 1 ||
     (mode === 0 &&

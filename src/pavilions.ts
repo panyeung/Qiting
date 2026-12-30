@@ -1,4 +1,6 @@
+import { ironPot } from "./craft";
 import * as T from "three";
+import { placeTea } from "./upholstery";
 import { wings, posts } from "./layout";
 const V = (x, y, z) => new T.Vector3(x, y, z),
   pi = Math.PI;
@@ -13,6 +15,9 @@ export function furnish({
   C,
   S,
   R,
+  U,
+  L,
+  panel,
   beam,
   shape,
   canopy,
@@ -129,28 +134,15 @@ export function furnish({
             cedar,
           );
         if (s === entry) {
-          B(wall, x + t * 0.71, 2.91, end + s * 0.22, 1.39, 0.55, 0.045, tint);
-          C(
+          panel(
             wall,
             x + t * 0.71,
             2.91,
             end + s * 0.22,
-            0.26,
-            0.06,
-            0.26,
-            linen,
-            pi / 2,
-          );
-          C(
-            wall,
-            x + t * 0.71,
-            2.94,
-            end + s * 0.22,
-            0.197,
-            0.065,
-            0.197,
+            1.39,
+            0.55,
             tint,
-            pi / 2,
+            true,
           );
         }
       }
@@ -234,7 +226,7 @@ export function furnish({
           );
       }
       function chairAt(a) {
-        R(p, a, 0.7, -6.48, 0.91, 0.19, 0.81, moss);
+        U(p, a, 0.7, -6.48, 0.91, 0.19, 0.81, moss);
         R(p, a, 1.02, -6.84, 0.9, 0.75, 0.14, cedar);
         for (let i of [-1, 1])
           for (let j of [-1, 1])
@@ -255,7 +247,7 @@ export function furnish({
           const a = x + 1.72 * i,
             b = z + 1.5 * j;
           B(p, a, 0.301, b, 1.72, 0.04, 1.5, 0x59654b);
-          B(
+          L(
             p,
             a,
             0.323,
@@ -294,10 +286,10 @@ export function furnish({
             cedar,
           );
         B(p, a, 1.81, 5.79, 2.21, 0.052, 0.05, dark);
-        R(
+        U(
           p,
           x + s * 0.97,
-          0.386,
+          0.416,
           9.14,
           0.93,
           0.14,
@@ -312,17 +304,32 @@ export function furnish({
       }
       R(p, x, 0.749, 10.22, 3.95, 0.16, 1.15, dark);
       R(p, x, 0.84, 10.22, 2.77, 0.034, 0.83, 0xa87b4f);
-      C(p, x, 1.04, 10.18, 0.47, 0.32, 0.47, ink);
-      S(p, x, 1.21, 10.18, 0.42, 0.11, 0.42, ink);
-      C(p, x, 1.29, 10.18, 0.09, 0.08, 0.09, brass);
-      ring(p, x, 1.21, 10.15, 0.25, brass);
-      beam(p, V(x + 0.13, 1, 10.19), V(x + 0.39, 1.18, 10.19), 0.108, ink);
+      ironPot(p, x);
       for (let s of [-1, 1]) {
         let a = x + s * 0.95;
         C(p, a, 0.89, 10.01, 0.4, 0.04, 0.4, dark);
-        C(p, a, 0.99, 10.01, 0.26, 0.18, 0.26, linen);
-        C(p, a, 1.083, 10.01, 0.225, 0.008, 0.225, moss);
+        placeTea(p, a, 0.977, 10.01, s < 0 ? 0 : 1);
         C(p, a, 0.89, 10.52, 0.42, 0.038, 0.3, linen);
+        shape(
+          p,
+          new T.TorusGeometry(0.202, 0.004, 6, 40),
+          a,
+          0.91,
+          10.52,
+          1,
+          0.69,
+          1,
+          brass,
+          Math.PI / 2,
+        );
+        for (let d of [-1, 1])
+          beam(
+            p,
+            V(a + d * 0.014, 0.882, 10.69),
+            V(a + 0.37 + d * 0.021, 0.883, 10.67),
+            0.009,
+            cedar,
+          );
         for (let i = -1; i <= 1; i++)
           S(
             p,

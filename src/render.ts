@@ -38,7 +38,7 @@ Object.assign(window, {
     return out.toDataURL("image/jpeg", 0.958).split(",")[1];
   },
   save: async (i) => {
-    let a = actor(i, 0.55),
+    let a = actor(i, 1.04),
       animations = Array.from({ length: 14 }, (_, j) => clip(a, j));
     a.pose(0, 0);
     a.contact("", 0, 0, () => 0, false);

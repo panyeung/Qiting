@@ -1,4 +1,5 @@
 import * as T from "three";
+import { textiles, thinPile, teabowl } from "./fur";
 const { sin, cos, PI, abs, pow, max, min } = Math,
   tau = 2 * PI;
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
@@ -17,6 +18,8 @@ export const moves = [
 ];
 export const lengths = [4, 1, 3, 3, 2, 4, 6, 4];
 export function actor(i: number, detail = 1) {
+  // Low detail keeps the original contour and face proportions with fewer rings.
+  const compact = detail <= 0.52;
   const pink = !!i,
     id = pink ? "Pochi" : "Mochi";
   let seed = 602 + i;
@@ -40,23 +43,8 @@ export function actor(i: number, detail = 1) {
   function mat(c, rough = 0.84) {
     return new T.MeshStandardMaterial({ color: c, roughness: rough });
   }
-  const soft = mat(0xffffff);
-  soft.vertexColors = true;
-  soft.side = T.DoubleSide;
-  const pile = new T.MeshLambertMaterial({
-    vertexColors: true,
-    side: T.DoubleSide,
-  });
-  pile.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <normal_fragment_begin>",
-      T.ShaderChunk.normal_fragment_begin.replace(
-        /gl_FrontFacing \? 1.0 : - 1.0/,
-        "1.0",
-      ),
-    );
-  };
-  const ball = new T.SphereGeometry(1, 40, 28);
+  const { soft, faceCloth, pile, motion } = textiles(id, color);
+  const ball = new T.SphereGeometry(1, compact ? 20 : 40, compact ? 14 : 28);
   function put(parent, geo, m, x = 0, y = 0, z = 0) {
     let o = new T.Mesh(geo, m);
     o.position.set(x, y, z);
@@ -97,8 +85,8 @@ export function actor(i: number, detail = 1) {
       false,
       "centripetal",
     );
-    let n = area === "coat" ? 108 : 44,
-      h = area === "coat" ? 96 : 40;
+    const n = area === "coat" ? (compact ? 72 : 108) : compact ? 28 : 44,
+      h = area === "coat" ? (compact ? 64 : 96) : compact ? 26 : 40;
     let loc = [],
       nor = [],
       col = [],
@@ -149,6 +137,7 @@ export function actor(i: number, detail = 1) {
       obj.receiveShadow = true;
       obj.castShadow = !hairs;
       if (hairs) {
+        thinPile(obj, p);
         fuzz.push(obj);
         obj.raycast = () => {};
       }
@@ -189,22 +178,38 @@ export function actor(i: number, detail = 1) {
         }
       }
     piece(false);
-    for (let k = 0; k < count * detail; k++) {
+    const strands = Math.round(count * detail * (detail > 0.7 ? 1.35 : 1));
+    for (let k = 0; k < strands; k++) {
       let a = random() * tau,
         t = random() * 0.998 + 0.001,
         { pos, normal, c } = surf(a, t);
-      let across = V(cos(a), 0.32 * random() - 0.16, -sin(a)).normalize(),
-        len = 0.011 + random() * 0.019;
-      let tip = pos
+      // Tufts bend together and lie against the fabric, especially at seams.
+      const direction =
+        sin(28 * pos.y + 21 * pos.x + 7 * pos.z) +
+        0.45 * sin(61 * pos.z - 39 * pos.y);
+      const across = V(
+        cos(a),
+        0.25 * direction + 0.23 * random() - 0.116,
+        -sin(a),
+      ).normalize();
+      const len = 0.007 + 0.009 * random() + 0.008 * random() ** 6;
+      const tip = pos
         .clone()
-        .addScaledVector(normal, len * 0.78)
-        .addScaledVector(across, (random() - 0.5) * 0.019);
-      tip.y -= len * (0.43 + random() * 0.45);
-      let width = 0.0011 + random() * 0.00185;
-      let q = c.clone().multiplyScalar(0.74 + random() * 0.41);
-      vert(pos.clone().addScaledVector(across, -width), normal, q);
-      vert(pos.clone().addScaledVector(across, width), normal, q);
-      vert(tip, normal, q.multiplyScalar(1.22));
+        .addScaledVector(normal, len * 0.71)
+        .addScaledVector(
+          across,
+          len * (0.32 * direction + 0.52 * (random() - 0.5)),
+        );
+      tip.y -= len * (0.44 + random() * 0.5);
+      const width = 0.00068 + random() * 0.00122;
+      const q = c.clone().multiplyScalar(0.68 + random() * 0.47);
+      const fibreN = normal
+        .clone()
+        .addScaledVector(across, 0.39 * (random() - 0.5))
+        .normalize();
+      vert(pos.clone().addScaledVector(across, -width), fibreN, q);
+      vert(pos.clone().addScaledVector(across, width), fibreN, q);
+      vert(tip, fibreN, q.multiplyScalar(1.29));
     }
     piece(true);
   }
@@ -234,7 +239,12 @@ export function actor(i: number, detail = 1) {
     feet = [],
     eyes = [],
     ears = [];
-  const ink = mat("#151011", 0.24),
+  const ink = new T.MeshPhysicalMaterial({
+      color: 0x211214,
+      roughness: 0.19,
+      clearcoat: 0.42,
+      clearcoatRoughness: 0.12,
+    }),
     mouth = mat("#45251c"),
     shine = new T.MeshBasicMaterial({ color: 0xfffcf4 });
   const face = joint(head, "Face", 0, (pink ? 1.316 : 1.385) - 1.04, 0);
@@ -248,16 +258,18 @@ export function actor(i: number, detail = 1) {
   let pos = [],
     tint = [],
     idx = [];
-  for (let j = 0; j <= 58; j++)
-    for (let k = 0; k < 128; k++) {
-      let a = (k * tau) / 128,
-        r = j / 58,
+  const rings = compact ? 38 : 58,
+    segments = compact ? 84 : 128;
+  for (let j = 0; j <= rings; j++)
+    for (let k = 0; k < segments; k++) {
+      let a = (k * tau) / segments,
+        r = j / rings,
         y = sp(sin(a), 0.78) * faceH * r,
         x = sp(cos(a), 0.78) * faceW * r * (1 - y * 0.29);
       let z = front(x, y) - 0.047 * pow(r, 11);
       pos.push(x, y, z);
       let blush =
-        0.76 *
+        0.86 *
         Math.exp(
           -(
             ((abs(x) - faceW * 0.58) / 0.076) ** 2 +
@@ -268,13 +280,23 @@ export function actor(i: number, detail = 1) {
         ...skinC
           .clone()
           .lerp(rose, blush)
-          .multiplyScalar(1 - 0.19 * pow(r, 7))
+          .multiplyScalar(
+            1 -
+              0.21 * pow(r, 7) -
+              0.16 *
+                Math.exp(
+                  -(
+                    ((abs(x) - faceW * 0.506) / 0.043) ** 2 +
+                    ((y + 0.005) / 0.042) ** 2
+                  ),
+                ),
+          )
           .toArray(),
       );
       if (j) {
-        let b = j * 128 + k,
-          d = j * 128 + ((k + 1) % 128);
-        idx.push(b - 128, b, d, d, d - 128, b - 128);
+        let b = j * segments + k,
+          d = j * segments + ((k + 1) % segments);
+        idx.push(b - segments, b, d, d, d - segments, b - segments);
       }
     }
   let geo = new T.BufferGeometry();
@@ -282,7 +304,22 @@ export function actor(i: number, detail = 1) {
   geo.setAttribute("color", new T.Float32BufferAttribute(tint, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  put(face, geo, soft);
+  put(face, geo, faceCloth);
+  // A rolled fabric binding follows the outer face profile, with a fine
+  // recessed thread around the join. It stays attached during head turns.
+  const seam = (radius: number, zOffset: number) =>
+    Array.from({ length: 104 }, (_, k) => {
+      const a = (k * tau) / 104,
+        y = sp(sin(a), 0.78) * faceH * radius,
+        x = sp(cos(a), 0.78) * faceW * radius * (1 - y * 0.29);
+      return V(x, y, front(x, y) - 0.047 * pow(radius, 11) + zOffset);
+    });
+  const binding = mat(pink ? 0xe28d9f : 0xd8b78b, 0.83);
+  binding.name = id + "_Binding";
+  tube(face, seam(0.987, 0.003), 0.0063, binding, true);
+  const thread = mat(pink ? 0xffc5c8 : 0xffebce, 0.91);
+  thread.name = id + "_Thread";
+  tube(face, seam(0.982, 0.008), 0.00185, thread, true);
   const smile = joint(face, "Smile", 0, -0.067, 0.459);
   tube(
     smile,
@@ -302,7 +339,10 @@ export function actor(i: number, detail = 1) {
       0.002,
       front(faceW * 0.506, 0),
     );
-    oval(eye, ink, 0, 0, 0, 0.035, 0.037, 0.021);
+    const iris = mat(0x693d25, 0.26);
+    iris.name = id + "_Iris";
+    oval(eye, iris, 0, -0.001, 0, 0.036, 0.037, 0.0208);
+    oval(eye, ink, 0, 0.002, 0.002, 0.032, 0.034, 0.021);
     oval(eye, shine, 0.011, 0.015, 0.018, 0.007, 0.009, 0.003);
     oval(eye, shine, -0.012, -0.01, 0.019, 0.003, 0.003, 0.002);
     eyes.push(eye);
@@ -373,7 +413,22 @@ export function actor(i: number, detail = 1) {
   }
   let specs = joint(face, "Shades");
   if (pink) {
-    const frame = mat("#18151a", 0.28);
+    const frame = new T.MeshPhysicalMaterial({
+      color: 0x1c1720,
+      roughness: 0.23,
+      clearcoat: 0.48,
+      clearcoatRoughness: 0.18,
+    });
+    const smoked = new T.MeshPhysicalMaterial({
+      name: "Pochi_Obsidian",
+      vertexColors: true,
+      side: T.DoubleSide,
+      metalness: 0.31,
+      roughness: 0.135,
+      clearcoat: 0.74,
+      clearcoatRoughness: 0.095,
+      envMapIntensity: 1.18,
+    });
     for (let sign of [-1, 1]) {
       let lens = joint(
         specs,
@@ -385,7 +440,7 @@ export function actor(i: number, detail = 1) {
       lens.rotation.y = sign * 0.18;
       let ring = [],
         v = [0, 0, 0.009],
-        co = [0.009, 0.008, 0.01],
+        co = [0.01, 0.011, 0.016],
         ind = [];
       for (let j = 1; j <= 26; j++)
         for (let k = 0; k < 96; k++) {
@@ -395,18 +450,9 @@ export function actor(i: number, detail = 1) {
             x = 0.123 * sp(cos(t), 0.76) * r * (1 + y * 0.74);
           if (j === 26) ring.push(V(x, y, 0));
           v.push(x, y, 0.009 * (1 - r * r));
-          let l =
-            0.005 +
-            0.018 * smooth(y * 7 + 0.2) +
-            0.085 *
-              Math.exp(
-                -(
-                  ((x - 0.063) / 0.056) ** 2 +
-                  ((y - 0.067 + 0.25 * (x - 0.063)) / 0.024) ** 2
-                ),
-              ) +
-            0.007 * smooth(-y * 10);
-          co.push(l, l * 0.96, l * 0.91);
+          // Smoke gradient only. The curved clearcoat reflects the active environment.
+          const l = 0.005 + 0.018 * smooth(y * 6 + 0.35);
+          co.push(l * 0.9, l, l * 1.31);
           let b = 1 + (j - 1) * 96 + k,
             d = 1 + (j - 1) * 96 + ((k + 1) % 96);
           if (j === 1) ind.push(0, b, d);
@@ -417,17 +463,21 @@ export function actor(i: number, detail = 1) {
       geo.setAttribute("color", new T.Float32BufferAttribute(co, 3));
       geo.setIndex(ind);
       geo.computeVertexNormals();
-      put(
-        lens,
-        geo,
-        new T.MeshBasicMaterial({
-          vertexColors: true,
-          side: T.DoubleSide,
-          transparent: true,
-          opacity: 0.93,
-        }),
-      );
+      put(lens, geo, smoked);
       tube(lens, ring, 0.0105, frame, true);
+      const gilding = new T.MeshStandardMaterial({
+        color: 0xc39563,
+        metalness: 0.86,
+        roughness: 0.31,
+        name: "Pochi_Rim",
+      });
+      tube(
+        lens,
+        ring.map((v) => V(v.x * 0.951, v.y * 0.947, v.z + 0.01)),
+        0.00155,
+        gilding,
+        true,
+      );
       tube(
         specs,
         [
@@ -456,7 +506,34 @@ export function actor(i: number, detail = 1) {
       frame,
     );
   }
+  const bowl = joint(body, "Teabowl");
+  const liquid = teabowl(bowl, pink);
+  liquid.name = id + "_Matcha";
+  rig.push(liquid);
+  // GLTFExporter skips invisible objects. Keep the prop available to exported
+  // clips while suppressing all eight draw calls during non-tea live poses.
+  let baking = false;
+  const includeProps = () => {
+    baking = true;
+  };
+  const hiddenBowl = () => {
+    bowl.visible = baking;
+    // A bound transform lets glTF mixers switch the prop with the Tea clip.
+    bowl.scale.setScalar(0.00001);
+    bowl.position.set(0, 0.41, 0.16);
+    bowl.rotation.set(0, 0, 0);
+    liquid.rotation.x = 0;
+  };
+  hiddenBowl();
+  function look(x: number, y: number) {
+    eyes.forEach((e, k) => {
+      e.position.x = (k * 2 - 1) * faceW * 0.506 + x;
+      e.position.y = 0.002 + y;
+      e.position.z = front(e.position.x, e.position.y);
+    });
+  }
   function pose(action, t, strength = 1) {
+    hiddenBowl();
     let q = t / lengths[action],
       u = tau * q,
       ramp = smooth(q * 5) * smooth((1 - q) * 5) * strength;
@@ -477,11 +554,22 @@ export function actor(i: number, detail = 1) {
       (Math.exp(-(((q - 0.163) / 0.055) ** 2)) +
         0.7 * Math.exp(-(((q - 0.727) / 0.058) ** 2)));
     let beat = sin(u * 4),
-      pulse = sin(u * 2),
       hit = smooth((q - 0.18) * 5) * smooth((0.79 - q) * 5) * high;
-    let rest = sin(tau * (q + i * 0.23));
+    const rest = sin(tau * (q + i * 0.23));
+    const settle = 0.64 * sin(u - 0.31 + i) + 0.36 * sin(2 * u - 0.46);
+    const impulse = jump * (sin(PI * air * 2) - squat * 0.48);
+    motion.value.set(
+      -0.0032 * step - 0.003 * beat * dance,
+      -0.006 * impulse - 0.0014 * rest,
+      -0.003 * walk - 0.0025 * bow,
+      u * (action === 1 ? 1 : 2) + i,
+    );
+    const sway = (action === 0 ? 0.016 : 0.003) * settle;
     root.position.set(
-      0.039 * step + 0.058 * beat * dance + (pink ? -1 : 1) * hit * 0.065,
+      sway +
+        0.039 * step +
+        0.058 * beat * dance +
+        (pink ? -1 : 1) * hit * 0.065,
       0.39 * lift + 0.038 * step * step + 0.048 * dance * abs(beat),
       0,
     );
@@ -491,7 +579,7 @@ export function actor(i: number, detail = 1) {
     body.rotation.set(
       0.75 * bow + 0.18 * sleep + 0.08 * squat,
       0.118 * step + (pink ? -0.35 : 0.35) * high,
-      0.06 * step + 0.105 * dance * beat - 0.076 * wave,
+      -sway * 0.77 + 0.06 * step + 0.105 * dance * beat - 0.076 * wave,
     );
     head.rotation.set(
       0.027 * rest +
@@ -500,11 +588,19 @@ export function actor(i: number, detail = 1) {
         0.23 * sleep +
         0.066 * dance * cos(4 * u),
       0.055 * sin(tau * q + i) + 0.135 * wave,
-      0.036 * rest +
+      0.028 * rest +
+        0.019 * settle +
         0.167 * wave +
         0.108 * sleep +
         0.07 * dance * sin(4 * u - 0.6),
     );
+    const attend = smooth((q - 0.09) * 18) - smooth((q - 0.55) * 13);
+    look(
+      0.009 * (pink ? -1 : 1) * attend + 0.004 * wave,
+      0.0028 * settle - 0.006 * bow,
+    );
+    smile.scale.x = 1 + 0.084 * wave + 0.067 * dance - 0.15 * sleep;
+    smile.rotation.z = 0.04 * settle + 0.036 * wave;
     let blink =
       1 -
       smooth((0.073 - abs(t - lengths[action] * (0.34 + i * 0.25))) / 0.056);
@@ -514,7 +610,12 @@ export function actor(i: number, detail = 1) {
         blink * (1 - sleep) * (1 - bow) * (1 - lift * 0.93),
       );
     smile.scale.y = 1 + 0.42 * wave + 0.61 * lift + 0.26 * dance - 0.44 * sleep;
-    specs.position.y = 0.021 * lift + 0.011 * abs(beat) * dance + 0.007 * squat;
+    specs.position.y =
+      0.021 * lift +
+      0.011 * abs(beat) * dance +
+      0.007 * squat -
+      0.007 * impulse;
+    specs.rotation.z = 0.019 * step + 0.016 * dance * sin(4 * u - 0.36);
     for (let k = 0; k < 2; k++) {
       let sign = k * 2 - 1,
         side = sign * (pink ? -1 : 1),
@@ -522,6 +623,7 @@ export function actor(i: number, detail = 1) {
       let { arm, end } = arms[k],
         leg = feet[k],
         pace = step * sign;
+      arm.position.set(sign * 0.395, 0.644, 0);
       arm.rotation.order = "YXZ";
       arm.rotation.z =
         sign *
@@ -559,9 +661,18 @@ export function actor(i: number, detail = 1) {
       leg.rotation.z = sign * (0.109 * dance * beat + 0.19 * lift);
       if (pink) {
         ears[k].rotation.z =
-          sign * (0.09 + 0.22 * lift + 0.18 * sin(4 * u - 0.4) * dance);
+          sign *
+          (0.09 +
+            0.22 * lift +
+            0.08 * impulse +
+            0.045 * step +
+            0.18 * sin(4 * u - 0.4) * dance);
         ears[k].position.y =
-          0.693 + 0.012 * lift + 0.014 * dance * sin(4 * u - 0.48);
+          0.693 +
+          0.005 * settle -
+          0.011 * impulse +
+          0.012 * lift +
+          0.014 * dance * sin(4 * u - 0.48);
       }
     }
   }
@@ -577,7 +688,34 @@ export function actor(i: number, detail = 1) {
     const w = smooth(amount);
     root.rotation.x = lie ? (-Math.PI / 2) * w : 0;
     const sip = mode === "tea" ? smooth(0.5 - 0.5 * cos(t * PI * 0.5)) : 0;
-    if (mode === "tea") head.rotation.x += w * (0.23 - 0.18 * sip);
+    if (mode === "tea" && w > 0) {
+      bowl.visible = true;
+      const reach = sip * smooth(w);
+      head.rotation.x += w * (0.34 - 0.175 * sip);
+      head.rotation.y *= 1 - w * 0.87;
+      look(0, -0.014 * w);
+      smile.scale.x *= 1 - 0.34 * reach;
+      smile.scale.y *= 1 - 0.59 * reach;
+      for (const e of eyes) e.scale.y *= 1 - 0.893 * reach ** 4;
+      // Work in torso space. The cup pivots at the lip, then both wrists
+      // follow the same moving ceramic instead of replaying an arm gesture.
+      const lip = V(0, -0.018 * smile.scale.y, 0)
+        .add(smile.position)
+        .add(face.position)
+        .applyQuaternion(head.quaternion)
+        .add(head.position);
+      const tilt = -0.245 * sip ** 3;
+      bowl.rotation.x = tilt;
+      const rim = V(0, 0.066, -0.106).applyQuaternion(bowl.quaternion);
+      bowl.position.set(0, 0.46, 0.54).lerp(lip.sub(rim), sip);
+      bowl.position.z += 0.025 * Math.sin(Math.PI * sip);
+      bowl.scale.setScalar(Math.max(0.00001, smooth((w - 0.72) / 0.24)));
+      liquid.rotation.x = -tilt;
+      for (const { arm } of arms) {
+        arm.position.z = w * (0.067 + 0.076 * sip);
+        arm.position.y += 0.032 * reach;
+      }
+    }
     if (lie) {
       head.rotation.x += 0.12 * w;
       body.rotation.x *= 1 - w;
@@ -600,34 +738,32 @@ export function actor(i: number, detail = 1) {
       if (!w) continue;
       const typing = mode === "type" || mode === "work",
         eat = mode === "eat" || mode === "tea";
-      const reach =
-        mode === "tea"
-          ? 0.484 - 0.103 * sip
-          : typing
-            ? 0.535
-            : eat
-              ? 0.482
-              : seated
-                ? 0.351
-                : 0.135;
+      const reach = typing ? 0.535 : eat ? 0.482 : seated ? 0.351 : 0.135;
       const rise = typing
         ? 0.074 * sin(t * 3.5 * PI + k * PI)
-        : mode === "tea"
-          ? 0.12 + 0.365 * sip
-          : eat && k === 1
-            ? 0.225 * (1 - cos(t * PI))
-            : 0;
+        : eat && k === 1
+          ? 0.225 * (1 - cos(t * PI))
+          : 0;
       // Solve the shoulder and elbow in a plane whose azimuth follows the target.
-      const target = V(
-        -sign * (mode === "tea" ? 0.29 : typing ? 0.135 : 0.06),
-        (typing ? -0.328 : eat ? -0.423 : -0.492) + rise,
-        reach,
-      );
+      const target =
+        mode === "tea"
+          ? V(sign * 0.184, -0.009, -0.022)
+              .applyQuaternion(bowl.quaternion)
+              .add(bowl.position)
+              .sub(arm.position)
+          : V(
+              -sign * (typing ? 0.135 : 0.06),
+              (typing ? -0.328 : eat ? -0.423 : -0.492) + rise,
+              reach,
+            );
       const down = V(0, -1, 0),
         dir = target.clone().normalize();
       let a = 0.339,
-        b = 0.311,
-        d = Math.min(0.649, Math.max(0.04, target.length()));
+        b = mode === "tea" ? 0.242 : 0.311,
+        d = Math.min(
+          a + b - 0.001,
+          Math.max(abs(a - b) + 0.001, target.length()),
+        );
       const center = (a * a + d * d - b * b) / (2 * d),
         bend = V(sign * 0.39, -1, 0);
       bend.addScaledVector(dir, -bend.dot(dir)).normalize();
@@ -651,15 +787,18 @@ export function actor(i: number, detail = 1) {
     if (mode === "soak" || lie) for (let e of eyes) e.scale.y *= 1 - 0.905 * w;
   }
   function glance(amount: number, sync: number) {
+    if (bowl.scale.x > 0.01) return;
+    look(0.019 * amount, 0.003 * amount);
     head.rotation.y += amount * 0.41;
     body.rotation.y += amount * 0.075;
     head.rotation.z += amount * 0.105;
     head.rotation.x += Math.abs(amount) * 0.082 * Math.sin(sync * 6);
     smile.scale.y += Math.abs(amount) * 0.26;
   }
-  return { p, pose, rig, fuzz, contact, glance };
+  return { p, pose, rig, fuzz, contact, glance, includeProps };
 }
 export function clip(a, index) {
+  a.includeProps();
   const extra = ["sit", "type", "eat", "lie", "soak", "tea"][index - 8];
   let duration = extra ? 4 : lengths[index],
     n = Math.round(duration * 30),

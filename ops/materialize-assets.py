@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Restore the two split source assets losslessly; verify every part and whole file."""
+"""Restore the four split source assets losslessly; verify every part and whole file."""
 import hashlib
 import json
 import os
@@ -9,8 +9,8 @@ from pathlib import Path
 ROOT = Path.cwd()
 manifest = json.loads((ROOT / "assets/chunk-manifest.json").read_text())
 assert manifest["version"] == 1
-EXPECTED = {"assets/Qiting.blend", "assets/Estate.glb"}
-if {f["path"] for f in manifest["files"]} != EXPECTED or len(manifest["files"]) != 2:
+EXPECTED = {"assets/Qiting.blend", "assets/Estate.glb", "assets/Mochi.glb", "assets/Pochi.glb"}
+if {f["path"] for f in manifest["files"]} != EXPECTED or len(manifest["files"]) != len(EXPECTED):
     raise ValueError("Unexpected asset manifest target")
 def digest(path):
     with path.open("rb") as f:

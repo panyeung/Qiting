@@ -1,6 +1,7 @@
 import { wingAt, covered } from "./layout";
 import type { Travel, Walker } from "./travel";
 import type { State } from "./life";
+import { closeness, kindOf, passTime, remember, sharedChoice, soloChoices } from "./mind";
 export const modes = ["自然生活", "优先结伴", "只听安排"];
 export const scenes = ["日常", "晚餐", "观影", "晚安"];
 export const pairs = [
@@ -143,26 +144,8 @@ export function lightingPlan(v: State, occupied: number[], hour: number) {
 export function hourOf(v: State) {
   return v.hour >= 0 ? v.hour : new Date().getHours();
 }
-export function nextPair(v: State) {
-  const r = v.routine,
-    h = hourOf(v),
-    low = Math.min(...v.people.map((p) => p.energy)),
-    hungry = Math.max(...r.hunger);
-  const options = [
-    low < 22 ? 5 : -1,
-    hungry > 72 ? 1 : -1,
-    (h >= 22 || h < 6) && low < 64 ? 5 : -1,
-    [7, 8, 12, 13, 18, 19].includes(h) && hungry >= 35 ? 1 : -1,
-    v.weather === 1 ? 7 : v.weather === 2 ? 8 : -1,
-    Math.min(...v.people.map((p) => p.fun)) < 36 ? 3 : -1,
-    [7, 6, 8, 0, 4, 2, 3, 1, 5][r.round % 9],
-    0,
-    2,
-    3,
-    4,
-    1,
-  ];
-  return options.find((i) => i >= 0 && i !== r.last) ?? 0;
+export function nextPair(v: State, hour = hourOf(v)) {
+  return sharedChoice(v, hour);
 }
 export function decay(v: State, dt: number) {
   const r = v.routine;
@@ -173,6 +156,8 @@ export function decay(v: State, dt: number) {
   r.tea = Math.max(0, r.tea - dt);
 }
 export class Rhythm {
+  awayScale = 1;
+  awayHour?: number;
   elapsed = [0, 0];
   previous = ["", ""];
   joint = -1;
@@ -192,7 +177,9 @@ export class Rhythm {
       ws = t.walkers,
       people = v.people;
     const clamp = (x) => Math.min(100, Math.max(0, x));
-    decay(v, dt);
+    const away = this.awayScale > 1, elapsed = dt * this.awayScale;
+    passTime(v, elapsed, away, write);
+    decay(v, elapsed);
     const seated = ws.map((w) => (atRest(w) ? w.active?.key || "" : ""));
     const current = pairs.findIndex((k) =>
       seated.every((s) => s === k + "0" || s === k + "1"),
@@ -203,12 +190,13 @@ export class Rhythm {
       this.credited = false;
     }
     if (current >= 0) {
-      this.jointTime += dt;
-      if (current !== 5) r.together += dt;
+      this.jointTime += elapsed;
+      if (current !== 5) r.together += elapsed;
       if (this.jointTime >= 5 && !this.credited) {
         this.credited = true;
         r.counts[current]++;
         r.last = current;
+        remember(v, 2, current, away);
         if (current !== 5) for (const p of people) p.bond = clamp(p.bond + 2);
         write("Mochi 和 Pochi · " + titles[current]);
       }
@@ -222,7 +210,16 @@ export class Rhythm {
         this.previous[i] = key;
         this.elapsed[i] = 0;
       }
-      this.elapsed[i] += dt;
+      const before = this.elapsed[i];
+      this.elapsed[i] += elapsed;
+      // A companion can take longer to arrive. Delay the solo note when a
+      // matching invitation is in progress, and never credit the same seat twice.
+      if (key && current < 0 && before < 6 && this.elapsed[i] >= 6) {
+        const activity = kindOf(w.active), other = ws[1 - i];
+        if (key.startsWith("user") || key === "tea" ||
+            (other.target || other.active)?.key !== pairs[activity] + (1 - i))
+          remember(v, i, activity, away, key.startsWith("user"));
+      }
       if (key && this.elapsed[i] >= 6) {
         const idx = Number(key.slice(-1));
         if (key.startsWith("meal")) r.plates[idx] = 120;
@@ -236,7 +233,7 @@ export class Rhythm {
       p.fun = clamp(
         p.fun +
           dt *
-            (key && ["type", "tea", "sit", "soak"].includes(kind)
+            (key && ["type", "work", "tea", "sit", "soak"].includes(kind)
               ? 0.43
               : current >= 0
                 ? 0.19
@@ -252,13 +249,14 @@ export class Rhythm {
     const free = (i: number) =>
       atRest(ws[i]) && (!ws[i].manual || people[i].left <= 0);
     if (!r.soon && free(0) && free(1)) {
-      const n = nextPair(v),
+      const n = nextPair(v, this.awayHour),
         k = pairs[n],
         lead = r.round % 2;
       const lastMessage = t.notice;
       if (t.pair([k + "0", k + "1"], true)) {
         r.round++;
-        r.soon = r.mode === 1 ? 55 : 108;
+        // Their growing attachment makes a quiet invitation more likely.
+        r.soon = r.mode === 1 ? 55 : 124 - Math.round(closeness(v) * 0.35);
         for (let i = 0; i < 2; i++) {
           people[i].reason = i === lead ? "主动邀请" : "接受邀请";
           people[i].left = r.mode === 1 ? 72 : 48;
@@ -279,17 +277,10 @@ export class Rhythm {
       const p = people[i];
       if (!free(i) || p.left > 0) continue;
       if (r.mode === 1 && r.soon < 15 && free(1 - i)) continue;
-      const choices = [
-        p.energy < 36 ? ["bed" + i, "补充精力"] : null,
-        r.hunger[i] > 62 ? ["meal" + i, "肚子饿了"] : null,
-        p.fun < 42 ? ["pc" + i, "想玩游戏"] : null,
-        i === 0 ? ["tea", "想喝杯茶"] : ["spa1", "放松一下"],
-        ["sofa" + i, "休息一下"],
-        ["film" + i, "看看风景"],
-      ].filter(Boolean);
+      const choices = soloChoices(v, i, t.options, this.awayHour ?? hourOf(v));
       const previous = t.notice;
       let sent = false;
-      for (const [key, reason] of choices) {
+      for (const { key, reason } of choices) {
         if (seated[i] === key) continue;
         if (t.use(i, key, true)) {
           p.reason = reason;

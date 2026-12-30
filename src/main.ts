@@ -1,3 +1,9 @@
+import { koi, steam } from "./craft";
+import { tableau, cuts, shotNames } from "./film";
+import { atmosphere } from "./seasons";
+import { commitReplacement, mountSync } from "./sync";
+import { probe } from "./radiance";
+import { mindPanel } from "./mind-panel";
 import { Director, styles, delays } from "./camera/director";
 import { Lens } from "./camera/lens";
 import { Transition, Occlusion } from "./camera/spatial";
@@ -105,11 +111,14 @@ const scene = new T.Scene(),
 const canvas = renderer.domElement;
 $("main").append(canvas);
 scene.add(world);
+scene.environment = probe();
+const outdoorLight = atmosphere(scene, garden, roof, cam, innerWidth < 680);
+scene.environmentIntensity = 0.23;
 const projectFilm = projection(base);
 const control = new OrbitControls(cam, canvas);
 control.disconnect();
 const rig = new Rig(cam, control.target);
-const release = "3.5.4";
+const release = "3.7.0";
 
 control.maxPolarAngle = 1.52;
 control.minDistance = 3;
@@ -130,7 +139,8 @@ const sky = new T.HemisphereLight(0xfff6e6, 0xe4d8ce, 1.73),
 scene.add(sun, sky);
 sun.position.set(-19, 39, 18);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+const shadowSize = innerWidth < 680 ? 1024 : 2048;
+sun.shadow.mapSize.set(shadowSize, shadowSize);
 Object.assign(sun.shadow.camera, {
   left: -39,
   right: 39,
@@ -149,25 +159,39 @@ let pool = group(world),
   fish = [],
   mist = [],
   lights = [];
+const vapor = steam();
 for (let i = 0; i < 8; i++) {
-  let p = group(pool);
-  s(p, 0, 0, 0, 0.24, 0.13, 0.62, i % 2 ? 0xff7227 : 0xfff3cd);
-  r(p, 0, 0, -0.32, 0.24, 0.06, 0.26, 0xff6121);
+  const p = koi(i),
+    puff = new T.Sprite(vapor.clone());
+  pool.add(p, puff);
   fish.push(p);
-  mist.push(s(pool, 0, 0, 0, 0.38, 0.38, 0.38, 0xf1fffe));
+  mist.push(puff);
 }
-mist[0].material.transparent = true;
-mist[0].material.opacity = 0.22;
-mist[0].material.depthWrite = false;
 for (let [x, z, y] of roomPoints) {
   const l = new T.PointLight(0xffb574, 0, 7.4);
   l.position.set(x, y, z);
-  scene.add(l);
   lights.push(l);
 }
 const westLight = new T.PointLight(0xffb574, 0, 10);
 westLight.position.set(-12, 2.8, -1.27);
-scene.add(westLight);
+// 14 switchable zones, with a bounded set of physical light sources around the subject.
+const illumination = [...lights, westLight];
+const localLights = Array.from({ length: innerWidth < 680 ? 3 : 5 }, () => {
+  const light = new T.PointLight(0xffb574, 0, 7.4);
+  scene.add(light);
+  return light;
+});
+function updateLights(at: { x: number; y: number; z: number }) {
+  const d = (l: T.PointLight) =>
+    l.intensity / (1 + l.position.distanceToSquared(at as T.Vector3));
+  illumination.sort((a, b) => d(b) - d(a));
+  localLights.forEach((p, i) => {
+    const source = illumination[i];
+    p.position.copy(source.position);
+    p.distance = source.distance;
+    p.intensity = source.intensity;
+  });
+}
 const details = homeDetails(lights),
   sound = new Soundscape();
 let dust = new Float32Array(480 * 3);
@@ -206,7 +230,7 @@ function home() {
     .copy(
       V(-14, 16, 36)
         .normalize()
-        .multiplyScalar(Math.max(58, 71 / cam.aspect)),
+        .multiplyScalar(Math.max(67, 74 / cam.aspect)),
     )
     .add(control.target);
   control.update();
@@ -219,7 +243,7 @@ function resize() {
   cam.aspect = innerWidth / innerHeight;
   cam.updateProjectionMatrix();
   renderer.setPixelRatio(
-    Math.max(1, Math.min(devicePixelRatio, outdoors ? 1.25 : 1.65) * rate),
+    Math.max(0.68, Math.min(devicePixelRatio, outdoors ? 1.25 : 1.65) * rate),
   );
   renderer.setSize(innerWidth, innerHeight);
   if (outdoors) island.resize();
@@ -241,7 +265,10 @@ function levels(n) {
   shadow();
 }
 function upstairs(x, z) {
-  return x >= -9.4 && x <= 16 && z >= -14 && (z <= -8 || (x >= 8 && z <= -1));
+  return (
+    (x >= -9.4 && x <= 16 && z >= -14 && (z <= -8 || (x >= 8 && z <= -1))) ||
+    travel?.plan.onDeck(x, z)
+  );
 }
 
 let lines = [],
@@ -253,24 +280,31 @@ function ground(x, z, l) {
 }
 function changed() {
   travel.replan();
-  physics?.rebuild(travel.plan);
+  physics?.rebuild(travel.plan, v.items);
   if (travel.notice) {
     toast(travel.notice);
     travel.notice = "";
   }
 }
 function rebuild() {
-  for (let m of items) m.children[0].geometry.dispose();
+  for (let m of items)
+    m.traverse((o: any) => {
+      if (o.isMesh) o.geometry.dispose();
+    });
   furn.clear();
+  if (travel) changed();
   items = v.items.map((t, i) => {
-    let m = furniture(kinds[t.k], t.col);
-    m.position.set(t.x, ground(t.x, t.z, t.l), t.z);
+    let m = furniture(kinds[t.k], t.col, travel?.plan.stair(t));
+    m.position.set(
+      t.x,
+      ground(t.x, t.z, t.l) - (t.k === 6 ? 0.1 * t.size : 0),
+      t.z,
+    );
     m.rotation.y = t.a;
     m.scale.setScalar(t.size);
     furn.add(m);
     return m;
   });
-  if (travel) changed();
   levels(floor);
 }
 function actors() {
@@ -278,7 +312,7 @@ function actors() {
   physics?.clear();
   let old = folk;
   folk = v.people.map((p, i) => {
-    const a = old[i] || actor(i, 0.73),
+    const a = old[i] || actor(i, innerWidth < 680 ? 0.5 : 0.94),
       q = travel.walkers[i].actual;
     world.add(a.p);
     a.p.rotation.y = 0;
@@ -364,7 +398,7 @@ function setScene(i: number) {
 function dashboard() {
   return (
     '<div class="subnav">' +
-    choices(["活动", "日常", "声音"], "dailyTab", section) +
+    choices(["活动", "日常", "声音", "心声"], "dailyTab", section) +
     "</div>"
   );
 }
@@ -440,7 +474,12 @@ function life() {
   info.innerHTML =
     '<button id="close" aria-label="关闭">×</button><h2>一起生活</h2>' +
     dashboard() +
-    [lifePanel, dailySettings, audioSettings][section]();
+    [
+      lifePanel,
+      dailySettings,
+      audioSettings,
+      () => '<div id="mindPanel"></div>',
+    ][section]();
   if ($("#volume"))
     $("#volume").oninput = (e) => {
       v.routine.volume = +(e.target as HTMLInputElement).value;
@@ -450,6 +489,11 @@ function life() {
   refreshHud();
 }
 function refreshHud() {
+  if ($("#mindPanel")) {
+    const html = mindPanel(v, travel);
+    if (html !== lastThought || !$("#mindPanel").firstChild)
+      $("#mindPanel").innerHTML = lastThought = html;
+  }
   let text = travel.walkers
     .map((w, i) => "<span><b>" + names[i] + "</b>　" + esc(w.phase) + "</span>")
     .join("");
@@ -506,7 +550,7 @@ async function toss(i) {
     if (!physics) {
       physics = await playground();
       world.add(physics.root);
-      physics.rebuild(travel.plan);
+      physics.rebuild(travel.plan, v.items);
     }
     let a = folk[i];
     physics.toss(a.p.position, a.p.rotation.y, i);
@@ -519,6 +563,9 @@ async function toss(i) {
   }
 }
 const STORAGE_TIMEOUT = 2000;
+// A loaded scene can spend several seconds compiling shaders. The deadline
+// for a read-write transaction is separate from the empty-store fallback.
+const WRITE_TIMEOUT = 8000;
 function withTimeout<T>(task: Promise<T>, ms = STORAGE_TIMEOUT): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("storage timeout")), ms);
@@ -536,22 +583,80 @@ function withTimeout<T>(task: Promise<T>, ms = STORAGE_TIMEOUT): Promise<T> {
 }
 // A failed read is not an empty slot. Keep temporary worlds exportable,
 // but never write them over a save or its backup, including on pagehide.
-let writable = false;
-function store(backup = false) {
+let writable = false,
+  replacing = false,
+  readingSlot = false;
+async function store(backup = false) {
+  // A queued autosave of the old world must not undo a committed replacement.
+  if (replacing) return false;
+  let pending: IDBTransaction | undefined;
   try {
     if (travel && v === travel.v) travel.snapshot();
     v.stamp = Date.now();
-    if (!writable) return;
-    const key = 300 + slot + (backup ? 10 : 0);
+    if (!writable) return false;
+    const key = 400 + slot + (backup ? 10 : 0);
     if (db) {
       const t = db.transaction("world", "readwrite");
-      t.objectStore("world").put(v, key);
-      t.onabort = () => toast("保存失败，请导出存档");
+      pending = t;
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          // A committed transaction can have a completion event still queued.
+          try {
+            t.abort();
+          } catch {
+            return;
+          }
+          reject(new Error("write timeout"));
+        }, WRITE_TIMEOUT);
+        t.oncomplete = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        t.onabort = () => {
+          clearTimeout(timer);
+          reject(t.error);
+        };
+        try {
+          t.objectStore("world").put(v, key);
+        } catch (error) {
+          clearTimeout(timer);
+          reject(error);
+        }
+      });
     } else {
       localStorage.setItem("qitingEstate3" + key, JSON.stringify(v));
     }
+    return true;
   } catch {
+    try {
+      pending?.abort();
+    } catch {
+      /* Already finished. */
+    }
     toast("保存失败，请导出存档");
+    return false;
+  }
+}
+async function replaceWorld(data: ReturnType<typeof start>) {
+  if (replacing || readingSlot || outdoors || !writable)
+    throw Error("请先重新读取当前庭院，再尝试替换。");
+  const wasInert = document.body.inert;
+  replacing = true;
+  document.body.inert = true;
+  try {
+    const next = { ...data, stamp: Date.now() };
+    try {
+      travel.snapshot();
+      const before = { ...v, stamp: next.stamp };
+      await commitReplacement(db, slot, before, next, WRITE_TIMEOUT);
+    } catch {
+      throw Error("本机存档写入失败，未替换庭院。请先导出 JSON。");
+    }
+    v = next;
+    refresh();
+  } finally {
+    replacing = false;
+    document.body.inert = wasInert;
   }
 }
 async function readSlot(n: number): Promise<any> {
@@ -566,11 +671,19 @@ async function readSlot(n: number): Promise<any> {
   );
 }
 async function restore(id, backup = false) {
+  if (replacing || readingSlot) return toast("正在处理存档，请稍候");
   if (backup && !writable) return toast("请先重新读取当前庭院");
   const key = id + (backup ? 10 : 0);
   let data;
+  const wasInert = document.body.inert;
+  readingSlot = true;
+  document.body.inert = true;
   try {
-    data = await readSlot(300 + key);
+    // A temporary world must never overwrite the slot it could not read.
+    // Otherwise keep the live world until its save has actually committed.
+    if (writable && !backup && !(await store())) return;
+    data = await readSlot(400 + key);
+    if (data == null) data = await readSlot(300 + key);
     if (data == null) data = await readSlot(200 + key);
     if (data == null) data = await readSlot(100 + key);
     if (data == null) data = await readSlot(key);
@@ -584,18 +697,21 @@ async function restore(id, backup = false) {
     refresh();
     toast("临时庭院 · 自动保存已暂停，请导出 JSON 或重新选择庭院");
     return;
+  } finally {
+    readingSlot = false;
+    document.body.inert = wasInert;
   }
   slot = id;
   writable = true;
   v = data ?? start();
   let dt = (Date.now() - v.stamp) / 1000;
   if (dt >= 60 && !backup && v.speed && v.routine.mode !== 2) {
-    for (let p of v.people) delete (p as any).location;
     simulate(v, dt);
     log(v, "离开了 " + Math.floor(dt / 60) + " 分钟 · 已推演生活");
     toast(v.logs[0]);
   } else toast("拖动旋转 · 双指缩放 · 点选居民");
-  refresh();
+  // Do not expose a ready MuseBridge before slot creation has settled.
+  await refresh();
 }
 function refresh() {
   history = [];
@@ -607,7 +723,7 @@ function refresh() {
   levels(0);
   climate();
   show(-1);
-  store();
+  return store();
 }
 function download(data, name) {
   let a = document.createElement("a");
@@ -623,7 +739,8 @@ function climate() {
     late = h >= 16 && h < 19,
     season = v.season || Math.floor(((date.getMonth() + 10) % 12) / 3) + 1;
   document.body.classList.toggle("night", night);
-  sky.intensity = night ? 0.95 : 1.78;
+  scene.environmentIntensity = night ? 0.12 : late ? 0.18 : 0.23;
+  sky.intensity = night ? 0.88 : 1.49;
   sky.color.set(night ? 0xadbff9 : 0xfffaef);
   sun.intensity = night ? 0.7 : v.weather === 1 ? 1 : 2.13;
   sun.color.set(night ? 0xc4d6ff : late ? 0xffad68 : 0xffedd6);
@@ -780,12 +897,20 @@ function show(n) {
         (floor === 2 ? "二层" : "地面 / 一层") +
         "<p>选品后点地面放置，或直接点选已有家具。每格 0.5 米。</p>" +
         choices(kinds, "kind") +
+        btn("搭建观景台", "landing") +
+        btn("阳台栈桥", "walkway") +
+        "<p>观景台包含庭院南侧的一段楼梯和二层平台。到「海岛漫游 → 岛上营造」可编辑地形、桥路和蓝图。</p>" +
         "<hr>" +
         btn("撤销", "undo") +
         btn("重做", "redo") +
         (t
           ? "<hr>已选 · " +
             kinds[t.k] +
+            (t.k === 10
+              ? travel.plan.stair(t)
+                ? " · 可通行"
+                : " · 仅装饰。楼梯至少 1×，转角取 90° 的倍数，高端接二层地板。"
+              : "") +
             "<br>" +
             btn("移动", "shift") +
             btn("旋转", "rotate") +
@@ -854,7 +979,7 @@ function show(n) {
         btn("导出 JSON", "export") +
         btn("导入 JSON", "import") +
         btn("恢复修改前备份", "backup") +
-        "<p>跨设备请导出后在另一台设备导入。云端同步未连接。</p>" +
+        '<div id="syncPanel"></div>' +
         btn("重建初始庭院", "reset");
       break;
   }
@@ -863,6 +988,28 @@ function show(n) {
     menus[n] +
     "</h2>" +
     html;
+  if (n === 6 && writable) {
+    const selected = slot,
+      saved = v,
+      host = $("#syncPanel");
+    mountSync(
+      host,
+      selected,
+      () => {
+        if (
+          !host.isConnected ||
+          outdoors ||
+          slot !== selected ||
+          v !== saved ||
+          !writable
+        )
+          throw Error("庭院已切换，请重开存档面板");
+        travel.snapshot();
+        return { ...v, stamp: Date.now() };
+      },
+      replaceWorld,
+    );
+  }
   statusLine();
 }
 function esc(t) {
@@ -885,6 +1032,7 @@ function statusLine() {
       p.bond;
 }
 function coversResident(layout) {
+  if (!travel.safeLayout(layout)) return true;
   const boxes = movables(layout);
   return travel.walkers.some((w) =>
     boxes.some(
@@ -904,6 +1052,7 @@ function edit(fn) {
   fn();
   if (coversResident(v.items)) {
     v.items = history.pop();
+    changed();
     chosen = -1;
     toast("角色正在这里，请换个位置");
     return false;
@@ -921,7 +1070,7 @@ function place(k, x, z, idx = -1) {
     !Number.isFinite(x + z) ||
     Math.abs(x) > 29 ||
     Math.abs(z) > 24 ||
-    (l && !upstairs(x, z)) ||
+    (l && (k === 10 || (k !== 6 && !upstairs(x, z)))) ||
     (stairs(x, z) && k !== 11) ||
     (idx < 0 && v.items.length >= 350)
   ) {
@@ -1137,10 +1286,16 @@ document.addEventListener("click", async (e) => {
       show(-1);
       hideUI(true);
       return;
+    case "filmLook":
+      lens.look = i;
+      save("look", i);
+      return show(0);
     case "photo":
       lens.enabled = !lens.enabled;
       if (lens.enabled) lens.focus = rig.radius;
       return show(0);
+    case "ultra":
+      return snapshot(true);
     case "snap":
       return snapshot();
     case "mark": {
@@ -1214,6 +1369,49 @@ document.addEventListener("click", async (e) => {
     case "speed":
       v.speed = [0, 1, 3, 6][i];
       break;
+    case "walkway":
+    case "landing": {
+      if (
+        v.items.length > 348 ||
+        v.items.some((o) => Math.abs(o.x) < 2.2 && o.z > 11.9 && o.z < 22.6)
+      )
+        return toast("南侧场地已占用，或家具栏已满");
+      const pieces = [
+        { k: 10, x: 0, z: 18, l: 0 },
+        { k: 6, x: 0, z: 14, l: 1 },
+      ].map((t) => ({ ...t, col: "#956441", a: 0, size: 1 }));
+      if (a === "walkway") {
+        for (let z = 12; z >= -2; z -= 2) pieces.push({ ...pieces[1], z });
+        for (let x = 2; x <= 8; x += 2) pieces.push({ ...pieces[1], x, z: -2 });
+        if (
+          v.items.length + pieces.length > 350 ||
+          pieces.some((q) =>
+            v.items.some(
+              (o) =>
+                o.l === q.l &&
+                Math.abs(o.x - q.x) < 1 + o.size &&
+                Math.abs(o.z - q.z) < 1 + o.size,
+            ),
+          )
+        )
+          return toast("栈桥路径已占用，或家具栏已满");
+      }
+      if (
+        edit(() => {
+          chosen = v.items.length;
+          v.items.push(...pieces);
+        })
+      ) {
+        home();
+        levels(2);
+        control.target.set(0, 2.6, 16);
+        cam.position.set(7, 12, 32);
+        control.update();
+        rig.sync();
+        toast("在「身份」选引导移动，再点二层平台。可在营造中撤销。");
+      }
+      break;
+    }
     case "kind":
     case "shift":
       if (view !== 0) home();
@@ -1338,12 +1536,13 @@ document.addEventListener("click", async (e) => {
       return;
     }
     case "slot":
-      store();
       return restore(i + 1);
     case "export":
       store();
       return download(JSON.stringify(v), "Qiting-" + slot + ".json");
     case "import": {
+      const selected = slot,
+        saved = v;
       let f = document.createElement("input");
       f.type = "file";
       f.accept = ".json";
@@ -1353,6 +1552,8 @@ document.addEventListener("click", async (e) => {
           if (file.size > 1e6) throw Error();
           let source = JSON.parse(await file.text()),
             data = migrate(source);
+          if (selected !== slot || saved !== v || outdoors)
+            return toast("庭院已切换，请重新导入");
           if (
             source?.version === 2 &&
             valid(data) &&
@@ -1362,11 +1563,8 @@ document.addEventListener("click", async (e) => {
           )
             return;
           if (!valid(data)) throw Error();
-          if (confirm("替换当前世界？")) {
-            store(true);
-            v = data;
-            refresh();
-          }
+          if (confirm("先备份本机进度，再替换当前世界？"))
+            await replaceWorld(data).catch((error) => toast(error.message));
         } catch {
           toast("无法读取或存档格式错误");
         }
@@ -1378,11 +1576,8 @@ document.addEventListener("click", async (e) => {
       if (confirm("恢复最近备份？")) await restore(slot, true);
       return;
     case "reset":
-      if (confirm("重置当前庭院？")) {
-        store(true);
-        v = start();
-        refresh();
-      }
+      if (confirm("重置当前庭院？"))
+        await replaceWorld(start()).catch((error) => toast(error.message));
       return;
     default:
       return;
@@ -1651,6 +1846,8 @@ function direct(now, dt) {
 }
 
 const lens = new Lens();
+const savedLook = read("look", 1);
+lens.look = [0, 1, 2].includes(savedLook) ? savedLook : 1;
 const marks = read("marks", []);
 const recent: ReturnType<typeof pose>[] = [];
 let locked = false,
@@ -1715,6 +1912,8 @@ function controlsPanel() {
     btn("正北", "north") +
     btn(locked ? "解锁" : "锁定", "lockRig", 0, locked) +
     btn("隐藏界面", "clean") +
+    "<hr>影调　" +
+    choices(["原色", "电影", "柔光"], "filmLook", lens.look) +
     "</div>" +
     "<details " +
     (lens.enabled ? "open" : "") +
@@ -1727,7 +1926,8 @@ function controlsPanel() {
         slider("焦点 m", "focus", 0.5, 160, 0.5, lens.focus) +
         slider("景深模糊", "blur", 0, 10, 0.25, lens.blur) +
         slider("曝光 EV", "ev", -2, 2, 0.1, lens.ev) +
-        btn("保存照片", "snap")
+        btn("保存照片", "snap") +
+        btn("4K 照片", "ultra")
       : "") +
     "</details>" +
     '<details id="book"><summary>收藏机位 · ' +
@@ -1781,11 +1981,19 @@ info.addEventListener("input", (e) => {
 function hideUI(yes: boolean) {
   document.body.classList.toggle("camClean", yes);
 }
-function snapshot() {
-  lens.render(renderer, scene, cam);
+const homeCamera = cam,
+  homeScene = scene;
+function snapshot(ultra = false) {
+  const cam = outdoors ? island.camera : homeCamera;
+  const scene = outdoors ? island.shotScene : homeScene;
+  if (Math.abs(cam.aspect - innerWidth / innerHeight) > 0.0001) resize();
+  // A click can arrive after a station change but before the next RAF. Update
+  // weather, terrain LOD, proxy visibility and fog once, with the clock frozen.
+  if (outdoors) island.frame(renderer, 0, lens);
   const out = document.createElement("canvas");
-  out.width = canvas.width;
-  out.height = canvas.height;
+  const portrait = innerWidth < innerHeight;
+  out.width = ultra ? (portrait ? 2160 : 3840) : canvas.width;
+  out.height = ultra ? (portrait ? 3840 : 2160) : canvas.height;
   const ctx = out.getContext("2d"),
     night = document.body.classList.contains("night");
   const sky = ctx.createRadialGradient(
@@ -1800,9 +2008,57 @@ function snapshot() {
   sky.addColorStop(1, night ? "#16283d" : "#c8d8d0");
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, out.width, out.height);
-  ctx.drawImage(canvas, 0, 0);
+  if (!ultra) {
+    lens.render(renderer, scene, cam);
+    ctx.drawImage(canvas, 0, 0);
+  } else {
+    // Render six overlapping tiles rather than allocating a multisampled 4K buffer.
+    const ratio = renderer.getPixelRatio(),
+      old = renderer.getSize(new T.Vector2());
+    const camera = cam.clone(),
+      w = portrait ? 1080 : 1280,
+      h = portrait ? 1280 : 1080,
+      border = 24;
+    const priorBlur = lens.blur;
+    try {
+      renderer.setPixelRatio(1);
+      renderer.setSize(w + 2 * border, h + 2 * border, false);
+      lens.blur = Math.min(22, (priorBlur * out.width) / (old.x * ratio));
+      camera.aspect = out.width / out.height;
+      if (camera.aspect < cam.aspect)
+        camera.fov = T.MathUtils.radToDeg(
+          2 *
+            Math.atan(
+              (Math.tan(T.MathUtils.degToRad(cam.fov / 2)) * cam.aspect) /
+                camera.aspect,
+            ),
+        );
+      for (let y = 0; y < out.height; y += h)
+        for (let x = 0; x < out.width; x += w) {
+          camera.setViewOffset(
+            out.width,
+            out.height,
+            x - border,
+            y - border,
+            w + border * 2,
+            h + border * 2,
+          );
+          lens.render(renderer, scene, camera, outdoors);
+          if (renderer.getContext().isContextLost()) throw new Error("context");
+          ctx.drawImage(canvas, border, border, w, h, x, y, w, h);
+        }
+    } catch {
+      toast("4K 合成失败，请尝试普通照片");
+      return;
+    } finally {
+      lens.blur = priorBlur;
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(old.x, old.y, false);
+    }
+  }
   out.toBlob((b) => {
-    if (b) download(b, "Qiting-" + Date.now() + ".png");
+    if (b)
+      download(b, (ultra ? "Qiting-4K-" : "Qiting-") + Date.now() + ".png");
     else toast("浏览器未允许导出");
   });
 }
@@ -2043,7 +2299,7 @@ function walk(dt) {
           )
             continue;
           eyeLevel = step.l;
-          eye.set(step.x, height(step) + 1.54, step.z);
+          eye.set(step.x, travel.plan.height(step) + 1.54, step.z);
         }
     if (path.length) {
       if (Math.hypot(path[0].x - eye.x, path[0].z - eye.z) < 0.06) path.shift();
@@ -2334,14 +2590,15 @@ $("#move").onpointerdown = (e) => {
   }
 };
 $("#move").onpointerup = $("#move").onpointercancel = () => keys.clear();
-let nextHud = 0;
+let nextHud = 0,
+  lastThought = "";
 let last = performance.now(),
   elapsed = 0,
   count = 0,
   time = 0;
 function loop(now) {
   requestAnimationFrame(loop);
-  if (document.hidden || !travel) {
+  if (document.hidden || !travel || readingSlot || replacing) {
     last = now;
     return;
   }
@@ -2349,23 +2606,54 @@ function loop(now) {
     dt = Math.min(0.12, real);
   last = now;
   if (outdoors) {
-    island.frame(renderer, real);
+    island.frame(renderer, real, lens);
     sound.update(travel, { x: 0, y: 1, z: 40 }, now / 1000);
+    return;
+  }
+  if (onStage && paused) {
+    // A preserved backbuffer lets paused inspection use no new draw calls.
+    const stamp = [stageClock, spin, zoom, canvas.width, canvas.height].join(
+      "/",
+    );
+    if (stamp === stillStamp) return;
+    stillStamp = stamp;
+  }
+  if (onStage && screening) {
+    if (!paused) stageClock = (stageClock + Math.min(0.35, real) * tempo) % 60;
+    const seek = $("#reelTime") as HTMLInputElement;
+    if (seek) seek.value = String(stageClock);
+    const jump = $("#shotPicker") as HTMLSelectElement;
+    if (jump && document.activeElement !== jump)
+      jump.selectedIndex = shotNumber();
+    const tc = $("#timecode");
+    if (tc) tc.textContent = filmTime(stageClock);
+    const rc = renderer.getSize(new T.Vector2()),
+      width = Math.min(rc.x, (rc.y * 16) / 9),
+      height = (width * 9) / 16;
+    renderer.setViewport(
+      (rc.x - width) * 0.5,
+      (rc.y - height) * 0.5,
+      width,
+      height,
+    );
+    renderer.setClearColor(0x111d1e, 1);
+    renderer.clear();
+    renderer.setScissor(
+      (rc.x - width) * 0.5,
+      (rc.y - height) * 0.5,
+      width,
+      height,
+    );
+    renderer.setScissorTest(true);
+    story.render(renderer, stageClock, width, height);
+    renderer.setScissorTest(false);
+    renderer.setClearColor(0x000000, 0);
+    renderer.setViewport(0, 0, rc.x, rc.y);
     return;
   }
   if (onStage) {
     if (!paused) stageClock += Math.min(real, 0.16) * tempo;
-    theater.frame(
-      stageClock,
-      showAct,
-      cam.aspect,
-      spin,
-      zoom *
-        (solo < 0
-          ? Math.min(1, 0.82 + Math.abs(cam.aspect - 1.5) * 0.25)
-          : 0.79),
-      solo,
-    );
+    poseStudio(cam.aspect);
     renderer.render(theater.scene, theater.cam);
     return;
   }
@@ -2373,10 +2661,16 @@ function loop(now) {
   elapsed += real;
   count++;
   if (elapsed >= 4) {
-    if (count / elapsed < 23 && rate > 0.8) {
-      rate = Math.max(0.8, rate - 0.12);
+    const fps = count / elapsed,
+      goal = innerWidth < 680 ? 30 : 60;
+    if ((fps < goal * 0.8 && rate > 0.56) || (fps > goal * 0.96 && rate < 1)) {
+      rate = T.MathUtils.clamp(
+        rate + (fps > goal * 0.96 ? 0.055 : -0.11),
+        0.56,
+        1,
+      );
       renderer.setPixelRatio(
-        Math.max(1, Math.min(devicePixelRatio, 1.65) * rate),
+        Math.max(0.68, Math.min(devicePixelRatio, 1.65) * rate),
       );
     }
     elapsed = count = 0;
@@ -2420,8 +2714,10 @@ function loop(now) {
         let px = w.pos.x + co * x + si * z,
           pz = w.pos.z - si * x + co * z;
         return (
-          height(point(px, pz, +(w.pos.l && !stairs(px, pz))), true) -
-          height(w.pos)
+          travel.plan.height(
+            point(px, pz, +(w.pos.l && !stairs(px, pz))),
+            true,
+          ) - travel.plan.height(w.pos)
         );
       },
       w.walk,
@@ -2441,7 +2737,7 @@ function loop(now) {
       line.userData.next = w.route[0];
       line.geometry.dispose();
       line.geometry = new T.BufferGeometry().setFromPoints(
-        w.route.map((q) => V(q.x, height(q) + 0.08, q.z)),
+        w.route.map((q) => V(q.x, travel.plan.height(q) + 0.08, q.z)),
       );
       line.computeLineDistances();
     }
@@ -2454,24 +2750,35 @@ function loop(now) {
     cam.position.length(),
     v.door,
     view === 2 ? eye : null,
+    travel.walkers,
+    v.weather,
+  );
+  outdoorLight(
+    time,
+    dt,
+    v.season || Math.floor(((new Date().getMonth() + 10) % 12) / 3) + 1,
+    v.hour < 0 ? new Date().getHours() : v.hour,
+    v.weather,
+    sun.position,
   );
   fish.forEach((p, i) => {
-    let a = time * 0.36 + i * 0.8;
+    let a = time * (0.214 + 0.009 * i) + i * 0.8;
+    p.userData.tick(time);
     p.position.set(
       -6 + Math.sin(a) * (4.8 + i * 0.26),
-      0.201,
+      0.184,
       7 + Math.cos(a) * 3.55,
     );
     p.rotation.y = Math.atan2(3 * Math.cos(a), -1.38 * Math.sin(a));
     let t = (time * 0.45 + i * 0.126) % 1;
     mist[i].position.set(
-      -16 + Math.sin(i * 5) * 2.52,
+      -16 + Math.sin(i * 5) * 2.52 + 0.28 * Math.sin(t * 2 + i),
       0.81 + t * 1.7,
       -8.2 + Math.cos(i * 5) * 1.81,
     );
-    mist[i].scale.setScalar(
-      0.08 + Math.sin(t * Math.PI) * (v.season === 4 ? 0.84 : 0.51),
-    );
+    mist[i].material.opacity = 0.43 * Math.sin(t * Math.PI);
+    mist[i].material.rotation = t + i * 0.61;
+    mist[i].scale.setScalar(0.6 + t * (v.season === 4 ? 2.1 : 1.62));
   });
   if (flakes.visible) {
     for (let i = 1; i < dust.length; i += 3) {
@@ -2504,6 +2811,7 @@ function loop(now) {
         : view === 3
           ? { x: -6, y: 1, z: 7 }
           : control.target;
+  updateLights(focus);
   sound.update(travel, focus, time);
   projectFilm(
     time,
@@ -2547,6 +2855,10 @@ async function init() {
     abandoned = true;
   }
   await restore(1);
+  $("#islandShot").onclick = (e) => {
+    e.stopPropagation();
+    if (outdoors) snapshot(true);
+  };
   const open = $("#islandOpen") as HTMLButtonElement;
   open.disabled = false;
   open.onclick = () => {
@@ -2582,7 +2894,10 @@ async function init() {
   )
     enter(lastMode.view, lastMode.who, lastMode.paired, false, lastMode);
   if (!lastMode && !location.hash) hint();
-  if (location.hash.includes("studio")) openStage(-1);
+  if (location.hash.includes("film")) {
+    openStage(-1);
+    $("[data-a=reel]").click();
+  } else if (location.hash.includes("studio")) openStage(-1);
   else if (location.hash.includes("island")) open.click();
   ready.length && Promise.all(ready).then(shadow);
   connect(
@@ -2596,6 +2911,7 @@ async function init() {
       scenes,
       release,
       camera: {
+        look: lens.look,
         director: director.active,
         style: director.style,
         shot: director.shot,
@@ -2664,7 +2980,7 @@ async function init() {
         v.routine.mode !== 2
       ) {
         simulate(v, (Date.now() - hidden) / 1000);
-        for (let p of v.people) delete (p as any).location;
+
         actors();
       }
       hidden = 0;
@@ -2735,6 +3051,8 @@ $("#tour").innerHTML = [0, 12, 13, 14, 15, 5, 6, 10, 7, 8, 11, 4, 3, 9]
     ),
   )
   .join("");
+let story: ReturnType<typeof tableau>,
+  screening = false;
 let onStage = false,
   theater: ReturnType<typeof studio>,
   showAct = -1,
@@ -2761,11 +3079,149 @@ function perform(name, k) {
   follow(i);
   return true;
 }
+let lightRig = 0,
+  stillStamp = "";
+function shotNumber() {
+  return Math.max(0, cuts.findIndex((t) => t > stageClock) - 1);
+}
+const rigNames = ["柔光", "暮色", "月光"];
+const studioColors = [
+  ["#fffefa", "#ebe4db"],
+  ["#f4ceb1", "#97564a"],
+  ["#526580", "#101b34"],
+];
+function poseStudio(aspect: number) {
+  theater.frame(
+    stageClock,
+    showAct,
+    aspect,
+    spin,
+    zoom *
+      (solo < 0 ? Math.min(1, 0.82 + Math.abs(aspect - 1.5) * 0.25) : 0.79),
+    solo,
+  );
+}
+function applyRig() {
+  const [center, edge] = studioColors[lightRig];
+  document.body.style.setProperty("--studioCenter", center);
+  document.body.style.setProperty("--studioEdge", edge);
+  document.body.classList.toggle("darkStudio", lightRig !== 0);
+  const setup = [
+    [
+      [0xfff9f6, 1.57],
+      [0xfff4e1, 1.69],
+      [0xfff9ef, 2.35],
+      [0xe0efff, 0.81],
+    ],
+    [
+      [0xffe8db, 1.01],
+      [0xffd4a2, 2.05],
+      [0xffac64, 4.3],
+      [0xc6dfff, 1.12],
+    ],
+    [
+      [0xb5cbff, 0.63],
+      [0xffd5b5, 1.06],
+      [0x86c0ff, 4.8],
+      [0xb0ceff, 0.76],
+    ],
+  ][lightRig];
+  let i = 0;
+  for (const light of theater.scene.children)
+    if (light instanceof T.Light && i < setup.length) {
+      const [color, power] = setup[i++];
+      light.color.setHex(color);
+      light.intensity = power;
+      if (light instanceof T.HemisphereLight)
+        light.groundColor.setHex([0xffe2d5, 0xd68065, 0x6b7294][lightRig]);
+    }
+}
+function filmTime(seconds: number) {
+  const n = Math.min(1439, Math.floor(seconds * 24 + 1e-6));
+  return [Math.floor(n / 24), n % 24]
+    .map((t) => String(t).padStart(2, "0"))
+    .join(":");
+}
+// The film camera always uses the authored 16:9 composition. Studio portraits
+// follow the orientation of the screen. Re-render the exact pose only once.
+function stageStill() {
+  const portrait = !screening && innerWidth < innerHeight;
+  const w = portrait ? 1080 : 1280,
+    h = portrait ? 1280 : 1080;
+  const out = document.createElement("canvas");
+  out.width = portrait ? 2160 : 3840;
+  out.height = portrait ? 3840 : 2160;
+  const ctx = out.getContext("2d"),
+    old = renderer.getSize(new T.Vector2()),
+    ratio = renderer.getPixelRatio(),
+    clear = renderer.getClearColor(new T.Color()),
+    alpha = renderer.getClearAlpha();
+  const n = Math.min(1439, Math.floor(stageClock * 24 + 1e-6));
+  const title = screening
+    ? "Lakeside-" + String(n).padStart(4, "0")
+    : (names[solo] || "Duo") + "-" + Date.now();
+  const status = $("#stageStatus");
+  const note = (msg: string) => {
+    status.textContent = msg;
+  };
+  try {
+    if (!ctx) throw Error("canvas");
+    renderer.setPixelRatio(1);
+    renderer.setSize(w, h, false);
+    renderer.setClearColor(0x000000, 0);
+    if (screening) {
+      stageClock = n / 24;
+      story.render(renderer, stageClock, 16, 9);
+    } else {
+      poseStudio(out.width / out.height);
+      const bg = ctx.createRadialGradient(
+        out.width * 0.53,
+        out.height * 0.4,
+        0,
+        out.width * 0.53,
+        out.height * 0.4,
+        Math.hypot(out.width * 0.53, out.height * 0.6),
+      );
+      studioColors[lightRig].forEach((color, i) => bg.addColorStop(i, color));
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, out.width, out.height);
+    }
+    const view = screening ? story : theater;
+    const camera = view.cam.clone();
+    for (let y = 0; y < out.height; y += h)
+      for (let x = 0; x < out.width; x += w) {
+        camera.setViewOffset(out.width, out.height, x, y, w, h);
+        renderer.render(view.scene, camera);
+        if (renderer.getContext().isContextLost()) throw Error("context");
+        ctx.drawImage(canvas, x, y, w, h);
+      }
+    note("正在生成 4K 照片…");
+    out.toBlob((blob) => {
+      if (!blob) return note("未能生成照片，请关闭其他页面后重试");
+      download(blob, "Qiting-" + title + ".png");
+      note("");
+    });
+  } catch {
+    note("照片生成失败，请尝试释放设备内存");
+  } finally {
+    renderer.setClearColor(clear, alpha);
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(old.x, old.y, false);
+    last = performance.now();
+  }
+}
 function openStage(i) {
-  if (!theater) theater = studio(innerWidth < 600 ? 0.72 : 1.06);
+  screening = false;
+  document.body.classList.remove("screening");
+  if (!theater) {
+    theater = studio(innerWidth < 600 ? 0.52 : 1.06);
+    theater.scene.environment = probe();
+    theater.scene.environmentIntensity = 0.22;
+  }
   show(-1);
   control.enabled = false;
   onStage = true;
+  applyRig();
   solo = i;
   showAct = -1;
   spin = 0;
@@ -2777,6 +3233,54 @@ function openStage(i) {
   drawStage();
 }
 function drawStage() {
+  stillStamp = "";
+  $("#shotPicker")?.remove();
+  document.body.classList.toggle("screening", screening);
+  if (screening) {
+    const shots = document.createElement("select");
+    shots.id = "shotPicker";
+    shots.setAttribute("aria-label", "选择短片镜头");
+    for (let i = 0; i < shotNames.length; i++)
+      shots.add(
+        new Option(
+          String(i + 1).padStart(2, "0") + "  /  " + shotNames[i],
+          String(i),
+        ),
+      );
+    shots.selectedIndex = shotNumber();
+    shots.onchange = () => {
+      const i = shots.selectedIndex;
+      stageClock = cuts[i];
+      shots.blur();
+      stillStamp = "";
+      const slider = $("#reelTime") as HTMLInputElement;
+      slider.value = String(stageClock);
+      $("#timecode").textContent = filmTime(stageClock);
+    };
+    $("#top").append(shots);
+    $("#actions").innerHTML =
+      '<input type="range" aria-label="短片进度" id="reelTime" min="0" max="59.96" step="any" value="' +
+      stageClock +
+      '"><output id="timecode" aria-label="秒和帧">' +
+      filmTime(stageClock) +
+      "</output>";
+    $("#reelTime").oninput = (e) => {
+      stageClock = +(e.target as HTMLInputElement).value;
+    };
+    $("#tools").innerHTML =
+      btn("回到剧场", "reel") +
+      btn(paused ? "继续" : "暂停", "pause") +
+      btn(tempo === 1 ? "慢放" : "原速", "slow") +
+      btn("重播", "again") +
+      btn("4K 定格", "still") +
+      (paused
+        ? '<div class="stepFilm">' +
+          btn("上一帧", "priorFrame") +
+          btn("下一帧", "nextFrame") +
+          "</div>"
+        : "");
+    return;
+  }
   $("#cast").innerHTML = choices(["双人", ...names], "cast", solo + 1);
   $("#actions").innerHTML = choices(["连播", ...moves], "play", showAct + 1);
   $("#tools").innerHTML =
@@ -2784,7 +3288,10 @@ function drawStage() {
     btn(tempo === 1 ? "慢放" : "原速", "slow") +
     btn("−", "less") +
     btn("＋", "more") +
-    btn("正面", "front");
+    btn("正面", "front") +
+    btn("灯光 · " + rigNames[lightRig], "rigLight") +
+    btn("4K 定格", "still") +
+    btn("湖畔一日 · 60 秒", "reel");
 }
 $("#launch").onclick = () => openStage(-1);
 $("#stage").onclick = (e) => {
@@ -2793,8 +3300,37 @@ $("#stage").onclick = (e) => {
   if (!el) return;
   let i = Number(el.dataset.i);
   switch (el.dataset.a) {
+    case "priorFrame":
+    case "nextFrame": {
+      const index =
+        Math.floor(stageClock * 24 + 1e-6) +
+        (el.dataset.a === "priorFrame" ? -1 : 1);
+      stageClock = Math.min(1439, Math.max(0, index)) / 24;
+      paused = true;
+      break;
+    }
+    case "still":
+      paused = true;
+      stageStill();
+      break;
+    case "rigLight":
+      lightRig = (lightRig + 1) % 3;
+      applyRig();
+      break;
+    case "reel":
+      screening = !screening;
+      if (screening) story ??= tableau(innerWidth < 680 ? 0.34 : 0.64);
+      stageClock = 0;
+      paused = false;
+      tempo = 1;
+      break;
+    case "again":
+      stageClock = 0;
+      paused = false;
+      break;
     case "garden":
-      document.body.classList.remove("studio");
+      screening = false;
+      document.body.classList.remove("studio", "screening", "darkStudio");
       onStage = false;
       home();
       levels(0);

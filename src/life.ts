@@ -1,4 +1,7 @@
-import { defaults, safeRoutine, decay } from "./routine";
+import { defaults, safeRoutine } from "./routine";
+import { newMind, validMind } from "./mind";
+import { advanceAway } from "./mind-away";
+import { validVillage } from "./settlement";
 import { names, places, colors } from "../world/initial.json";
 export { names, colors };
 export const sites = places.map(([name, x, y, z]) => ({
@@ -56,6 +59,7 @@ export function start() {
   return {
     version: 3,
     routine: defaults(),
+    mind: newMind(),
     stamp: Date.now(),
     speed: 1,
     lamps: Array(14).fill(0) as number[],
@@ -78,7 +82,10 @@ export function start() {
     })),
   };
 }
-export type State = ReturnType<typeof start> & { islandGarden?: number };
+export type State = ReturnType<typeof start> & {
+  islandGarden?: number;
+  settlement?: import("./settlement").Village;
+};
 export function valid(v): v is State {
   const num = (n, a, b) => Number.isFinite(n) && n >= a && n <= b,
     idx = (n, b) => Number.isInteger(n) && num(n, 0, b),
@@ -91,6 +98,8 @@ export function valid(v): v is State {
     Array.isArray(v.lamps) &&
     v.lamps.length === 14 &&
     safeRoutine(v.routine) &&
+    validMind(v.mind) &&
+    (v.settlement === undefined || validVillage(v.settlement)) &&
     v.lamps.every((l) => idx(l, 2)) &&
     [0, 1, 3, 6].includes(v.speed) &&
     idx(v.weather, 2) &&
@@ -130,68 +139,17 @@ export function log(v: State, txt: string) {
   v.logs.unshift(txt);
   v.logs.length = Math.min(40, v.logs.length);
 }
-export function simulate(v: State, seconds: number, live = false) {
-  let total = Math.min(seconds * v.speed, 86400);
-  if (v.routine.mode === 2) return;
-  decay(v, total);
-  while (total > 0) {
-    let dt = Math.min(30, total);
-    total -= dt;
-    v.people.forEach((p, i) => {
-      const bound = (n) => Math.max(0, Math.min(100, n));
-      p.energy = bound(
-        p.energy + dt * ([4, 6, 8, 18].includes(p.dest) ? 0.67 : -0.16),
-      );
-      p.fun = bound(
-        p.fun + dt * ([0, 3, 7, 16, 17].includes(p.dest) ? 0.52 : -0.13),
-      );
-      v.routine.hunger[i] = bound(
-        v.routine.hunger[i] + dt * (p.dest === 9 ? -1.8 : 0.19),
-      );
-      p.left -= dt;
-      if (p.left > 0) return;
-      let score = sites.map(
-        (s, j) =>
-          Math.random() * 34 +
-          (j === 9 ? v.routine.hunger[i] - 0.5 * 100 : 0) +
-          (j === (i ? 8 : 6) || j === 4
-            ? 70 - p.energy
-            : j === 3 || j === 7
-              ? 70 - p.fun
-              : j === (i ? 2 : 0)
-                ? 12
-                : 0) -
-          (p.dest === j ? 28 : 0),
-      );
-      p.dest = score.indexOf(Math.max(...score));
-      p.reason = [4, 6, 8, 18].includes(p.dest)
-        ? "恢复精力"
-        : [3, 7].includes(p.dest)
-          ? "放松心情"
-          : "日常安排";
-      p.left = 60 + Math.random() * 90;
-      if (live) return;
-      let other = v.people.find((q, k) => i !== k && q.dest === p.dest);
-      if (other) {
-        p.bond = bound(p.bond + 1);
-        other.bond = bound(other.bond + 1);
-      }
-      log(
-        v,
-        p.name +
-          (other ? " 和 " + other.name : "") +
-          " 在" +
-          sites[p.dest].name +
-          jobs[p.dest],
-      );
-    });
-  }
+export function simulate(v: State, seconds: number) {
+  if (!Number.isFinite(seconds) || seconds <= 0 || !v.speed || v.routine.mode === 2)
+    return;
+  advanceAway(v, Math.min(seconds * v.speed, 86400));
 }
 
 export function migrate(old) {
   if (old?.version === 3) {
     return {
       ...old,
+      mind: old.mind === undefined ? newMind() : old.mind,
       routine:
         old.routine === undefined
           ? defaults()

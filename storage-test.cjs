@@ -29,13 +29,13 @@ async function check(mode) {
         });
         const tx = db.transaction("world", "readwrite");
         const store = tx.objectStore("world");
-        const req = store.get(301);
+        const req = store.get(401);
         req.onsuccess = () => {
           const data = req.result;
           data.speed = 0;
           data.people[1].bond = 76;
-          store.put(data, 301);
-          store.put(data, 311);
+          store.put(data, 401);
+          store.put(data, 411);
         };
         await new Promise((resolve, reject) => {
           tx.oncomplete = resolve;
@@ -48,7 +48,7 @@ async function check(mode) {
         const get = IDBObjectStore.prototype.get;
         let first = true;
         IDBObjectStore.prototype.get = function (key) {
-          if (key === 301 && first) {
+          if (key === 401 && first) {
             first = false;
             return {};
           }
@@ -57,7 +57,7 @@ async function check(mode) {
         window.writes = [];
         const put = IDBObjectStore.prototype.put;
         IDBObjectStore.prototype.put = function (value, key) {
-          window.writes.push(key);
+          window.writes.push({ key, bond: value?.people?.[1]?.bond });
           return put.call(this, value, key);
         };
       });
@@ -152,9 +152,13 @@ async function check(mode) {
       await p.waitForFunction(
         () =>
           MuseBridge.read().people[1].bond === 76 &&
-          window.writes.includes(301),
+          window.writes.some((w) => w.key === 401),
       );
-      assert.deepEqual(await p.evaluate(() => window.writes), [301]);
+      // Slow software renderers can cross the next 15s autosave tick.
+      // Every write, including autosaves, must use the recovered slot and data.
+      const recovered = await p.evaluate(() => window.writes);
+      assert.ok(recovered.length);
+      for (const w of recovered) assert.deepEqual(w, { key: 401, bond: 76 });
     }
     assert.deepEqual(errors, []);
     console.log(mode, "storage fallback OK", state, elapsed + "ms");

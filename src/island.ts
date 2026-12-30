@@ -1,9 +1,13 @@
+import { islandHorizon } from "./horizon";
 import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { landscape } from "./island-land";
 import { sights } from "./island-sights";
 import { length, trail, stops, wrap, seasons, elevation } from "./island-map";
 import { log, State } from "./life";
+import { settlement } from "./settlement";
+import { createRoam } from "./roam";
+import { Forest } from "./roam-nav";
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const { sin, cos, min, max, PI } = Math;
 const up = V(0, 1, 0);
@@ -29,11 +33,13 @@ export function createIsland(
     sun = new T.DirectionalLight(0xffeed2, 2.1);
   sun.position.set(-38, 47, 25);
   scene.add(sky, sun);
+  const horizon = islandHorizon(scene);
   scene.background = new T.Color(0xffefcf);
   scene.fog = new T.Fog(0xffefcf, 110, 450);
   const land = new T.Group();
   scene.add(land);
-  const terrain = landscape(land),
+  const forest = new Forest();
+  const terrain = landscape(land, forest.add),
     animate = sights(land);
   const proxy = new T.Group();
   land.add(proxy);
@@ -90,6 +96,34 @@ export function createIsland(
   let worldParent: T.Object3D, people: any[], v: State;
   const bar = $("#islandUI"),
     slider = $("#trailProgress") as HTMLInputElement;
+  $("#islandBottom").insertAdjacentHTML(
+    "afterbegin",
+    "<style>#islandUI.building :is(#roamOpen,#islandSteps,#islandStops,#islandPins,#waterBed){display:none}#islandUI.building #islandTools{background:transparent;box-shadow:none;border:none;backdrop-filter:none}</style>" +
+      '<div id="islandTools" class="paper"><button id="roamOpen">自由探索</button></div>',
+  );
+  const town = settlement(scene, cam, orbit, canvas, save, $("#islandTools"));
+  let editing = false;
+  let lastClearing = "";
+  // Restore the same deterministic woodland when a building is moved or undone.
+  function clearSite() {
+    const [x, z] = editing ? town.read().selected : [0, 0];
+    const key = town.revision() + ":" + editing + ":" + x + ":" + z;
+    if (key === lastClearing) return;
+    lastClearing = key;
+    const plots = (v.settlement?.parts || []).map((b) => ({
+      x: b.x,
+      z: b.z,
+      r: ([6.7, 5.3, 8.5, 5.6, 3, 3, 3, 13, 13, 13][b.k] * b.size) ** 2,
+    }));
+    if (editing) plots.push({ x, z, r: 81 });
+    forest.cleared = (x, z) =>
+      plots.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < p.r);
+    terrain.clearings(forest.cleared);
+  }
+  const roam = createRoam(scene, cam, orbit, canvas, town, forest, () => {
+    position();
+    labels();
+  });
   const nodes = stops
     .map((t, i) => '<button data-stop="' + i + '">' + t.name + "</button>")
     .join("");
@@ -108,11 +142,15 @@ export function createIsland(
   function labels() {
     const d = stops[station],
       level = v.islandGarden ?? 0;
-    $("#islandName").textContent = overview
-      ? "栖庭岛"
-      : walking || station < 0
-        ? "环岛小径"
-        : d.tag;
+    $("#islandName").textContent = roam.active()
+      ? "自由探索"
+      : editing
+        ? "岛上营造"
+        : overview
+          ? "栖庭岛"
+          : walking || station < 0
+            ? "环岛小径"
+            : d.tag;
     $("#walkIsland").textContent = walking ? "停下看景" : "一起散步";
     $("#paceIsland").textContent = pace + "×";
     ($("#waterBed") as HTMLButtonElement).disabled =
@@ -187,7 +225,8 @@ export function createIsland(
   }
   function resize() {
     cam.aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
-    if (active) position();
+    if (active && !roam.active() && !town.active()) position();
+    else cam.updateProjectionMatrix();
   }
   slider.oninput = () => {
     overview = walking = false;
@@ -206,6 +245,14 @@ export function createIsland(
       return;
     }
     switch (b.id) {
+      case "roamOpen":
+        if (!town.active() && !roam.active()) {
+          walking = false;
+          waterUntil = -1;
+          roam.open(v, overview ? stops[0] : trail(s));
+          labels();
+        }
+        return;
       case "islandExit":
         exit();
         return;
@@ -267,8 +314,16 @@ export function createIsland(
   );
   const read = () => ({
     active,
-    overview,
-    station: overview ? "全岛" : (stops[station]?.name ?? "环岛小径"),
+    overview: roam.active() ? roam.overview() : overview,
+    roam: roam.read(),
+    settlement: town.read(),
+    station: roam.active()
+      ? "自由探索"
+      : editing
+        ? "岛上营造"
+        : overview
+          ? "全岛"
+          : (stops[station]?.name ?? "环岛小径"),
     walking,
     pace,
     meters: Math.round(s),
@@ -286,6 +341,9 @@ export function createIsland(
       active = true;
       orbit.enabled = true;
       worldParent = world.parent;
+      scene.environment = (worldParent as T.Scene).environment;
+      town.enter(v);
+      clearSite();
       scene.add(world);
       for (const actor of people) scene.add(actor.p);
       document.body.classList.add("island");
@@ -294,6 +352,10 @@ export function createIsland(
       visit(-1);
     },
     leave() {
+      roam.close();
+      town.leave();
+      bar.classList.remove("building");
+      editing = false;
       active = walking = false;
       orbit.enabled = false;
       bar.hidden = true;
@@ -303,9 +365,32 @@ export function createIsland(
       for (const actor of people) world.add(actor.p);
       document.body.classList.remove("island");
     },
-    frame(renderer: T.WebGLRenderer, real: number) {
+    camera: cam,
+    shotScene: scene,
+    frame(
+      renderer: T.WebGLRenderer,
+      real: number,
+      lens?: import("./camera/lens").Lens,
+    ) {
       const dt = min(0.35, real);
       clock += dt;
+      if (editing !== town.active()) {
+        editing = town.active();
+        bar.classList.toggle("building", editing);
+        if (!editing) position();
+        walking = false;
+        waterUntil = -1;
+        labels();
+      }
+      town.frame(dt);
+      clearSite();
+      const exploring = roam.active();
+      const distant = exploring
+        ? roam.overview()
+        : editing
+          ? town.read().wide
+          : overview;
+      if (exploring) roam.update(dt);
       const waterButton = $("#waterBed") as HTMLButtonElement;
       waterButton.disabled = clock < waterUntil || season() === 4;
       if (walking) {
@@ -319,18 +404,18 @@ export function createIsland(
         orbit.target.add(trail(s).sub(old));
         cam.position.copy(orbit.target).add(offset);
       }
-      if (!overview)
+      if (!exploring && !editing && !overview)
         cam.position.y = Math.max(
           cam.position.y,
           elevation(cam.position.x, cam.position.z) + 1,
         );
-      if (overview) {
+      if (!exploring && !editing && overview) {
         const before = orbit.target.clone();
         orbit.target.x = T.MathUtils.clamp(before.x, -465, 465);
         orbit.target.z = T.MathUtils.clamp(before.z, -465, 465);
         cam.position.add(orbit.target).sub(before);
       }
-      orbit.update();
+      if (!exploring && !editing) orbit.update();
       const dark = night(),
         seasonId = season(),
         late = v.hour === 17;
@@ -342,10 +427,11 @@ export function createIsland(
           : v.weather
             ? 0xc6d4d9
             : 0xc8e3e1;
+      horizon(cam, skyColor, dark, late, v.weather, clock);
       fog.color.set(skyColor);
       (scene.background as T.Color).set(skyColor);
-      fog.near = overview ? 1450 + cam.position.length() * 0.5 : 70;
-      fog.far = overview ? 5400 : 450;
+      fog.near = distant ? cam.position.length() + 510 : 70;
+      fog.far = distant ? fog.near + 1980 : 450;
       sky.intensity = dark ? 1.45 : 1.8;
       sky.color.set(dark ? 0xa9c8ff : 0xfffbef);
       const storm = seasonId === 2 && v.weather === 1;
@@ -365,12 +451,16 @@ export function createIsland(
       );
       world.visible = cam.position.length() < 105;
       proxy.visible = !world.visible;
-      const center = trail(s);
+      const center = exploring ? roam.center() : trail(s);
       for (let i = 0; i < 2; i++) {
         const a = people[i],
           side = i ? -0.92 : 0.92;
-        a.p.visible = shade[i].visible = !overview;
-        if (overview) continue;
+        if (exploring) {
+          roam.pose(i, a, shade[i], clock);
+          continue;
+        }
+        a.p.visible = shade[i].visible = !overview && !editing;
+        if (overview || editing) continue;
         const heading = walking
           ? trail(s + 0.5).sub(center)
           : cam.position.clone().sub(center);
@@ -411,7 +501,8 @@ export function createIsland(
         for (const f of a.fuzz) f.visible = cam.position.distanceTo(p) < 17;
       }
       const glow = dark && seasonId === 2 && !v.weather;
-      flakes.visible = !overview && (!!v.weather || seasonId !== 2 || dark);
+      flakes.visible =
+        !distant && !editing && (!!v.weather || seasonId !== 2 || dark);
       if (flakes.visible) {
         flakes.material.color.set(
           glow
@@ -439,8 +530,9 @@ export function createIsland(
       $("#islandDist").textContent = overview
         ? "约 1 km × 1 km"
         : Math.round(s) + " / " + Math.round(length) + " m";
-      renderer.render(scene, cam);
-      if (overview)
+      if (lens) lens.render(renderer, scene, cam, true);
+      else renderer.render(scene, cam);
+      if (!exploring && !editing && overview)
         stops.forEach((t, i) => {
           const p = trail(t.s).project(cam);
           pins[i].style.left = (p.x + 1) * 50 + "%";
