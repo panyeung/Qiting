@@ -2,7 +2,7 @@
 <style>
 *{box-sizing:border-box}body{height:100dvh;margin:0;background:radial-gradient(ellipse at 48% 40%,#fff9e9,#dae4d9 76%,#c8d8d0);color:#203d35;font:14px "PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden;user-select:none}canvas{position:fixed;inset:0;touch-action:none}header,footer,aside,#info,#msg,#move{position:fixed;display:flex;align-items:center;gap:8px}header{top:max(22px,env(safe-area-inset-top));left:4%;right:4%;pointer-events:none}strong{font:700 29px serif;letter-spacing:4px}small{display:block;letter-spacing:2.5px;font:10px "PingFang SC","Microsoft YaHei",sans-serif;color:#55736a}#seal{background:#b34b37;padding:8px;border-radius:12px;color:#fff5dc}#time,footer,aside,#info,#msg,#move{box-shadow:0 6px 25px #243b3218;border:1px solid #ffffffb3;background:#fffdf5ee;border-radius:22px;padding:6px;backdrop-filter:blur(15px)}#time{margin-left:auto;padding:11px 16px;font-variant-numeric:tabular-nums;pointer-events:auto}button,input,select{font:inherit;color:inherit;border:0;border-radius:14px;padding:10px;background:#e8eee5;cursor:pointer;max-width:100%}button:hover,button.on{background:#214a3e;color:white}button:active{transform:scale(.96)}footer{bottom:max(20px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);gap:3px}footer button,aside button{background:none;white-space:nowrap;padding:10px 17px;font-size:13px}button svg{display:block;margin:0 auto 5px}aside{right:3%;top:42%;flex-direction:column;gap:0}aside button{padding:10px 12px}#info{display:block;right:calc(3% + 68px);top:13%;width:330px;max-width:92%;max-height:68%;overflow:auto;padding:20px}#info:empty,#msg:empty,#move:empty{display:none}#msg{bottom:120px;left:50%;transform:translateX(-50%);padding:10px 18px;width:max-content;max-width:94%;pointer-events:none}h2{font:700 21px serif;margin:4px 0 15px}#info button,#info input,#info select{margin:3px 2px}p{line-height:1.7;color:#54675e}#move{left:4%;bottom:135px;display:grid;grid-template-columns:repeat(3,40px);gap:1px}#move button{touch-action:none}#close{float:right;padding:3px 10px}hr{border:0;border-top:1px solid #d8dfd4}label{display:block;margin-top:9px}input[type=color]{padding:3px;vertical-align:middle;height:34px}body.night{background:radial-gradient(#61728b,#16283d);color:#fff}body.night #time,aside,footer,#info,#msg,#move{color:#203d35}body.night small{color:#dee1d8}
 @media(max-width:650px){footer{width:96%;justify-content:space-evenly;bottom:max(12px,env(safe-area-inset-bottom))}footer button{padding:9px 6px;font-size:12px}strong{font-size:23px}small{font-size:8px}aside{top:80px;flex-direction:row;padding:3px}aside button{padding:7px 10px;font-size:12px}#info{right:4%;width:92%;top:auto;bottom:105px;max-height:43%}#msg{bottom:101px;font-size:12px}#time{padding:9px 11px;font-size:12px}#seal{padding:6px}}
-</style><body><main></main><header><svg id="seal" width="45" height="45" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="14"/><path d="M3 18L14 7l14 12M5 22l9-9 11 11M9 26l8-8 7 7"/></svg><div><strong>栖庭</strong><small>LAKE HOUSE　3.3</small></div><button id="time"></button></header><aside></aside><div id="move"></div><div id="info"></div><div id="msg"></div><footer></footer><style>
+</style><body><main></main><header><svg id="seal" width="45" height="45" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="14"/><path d="M3 18L14 7l14 12M5 22l9-9 11 11M9 26l8-8 7 7"/></svg><div><strong>栖庭</strong><small>LAKE HOUSE　3.4</small></div><button id="time"></button></header><aside></aside><div id="move"></div><div id="info"></div><div id="msg"></div><footer></footer><style>
 #stage{display:none}body.studio{background:radial-gradient(ellipse at 53% 40%,#fffefa,#ebe4db);color:#493936}
 .studio #stage{display:block;pointer-events:none;position:fixed;inset:0}
 .studio :is(aside,header,footer,#move,#msg,#info,#launch){display:none!important}
@@ -64,4 +64,54 @@ body:has(#journey:not([hidden])) #msg{bottom:174px;z-index:5} #info{z-index:4} #
 @media(max-height:530px){#daily{top:129px}}
 </style>
 <button id="daily" data-a="life">一起生活</button><div id="journey" hidden></div>
+<style>
+#islandOpen{position:fixed;top:199px;left:4%;display:flex;align-items:center;gap:7px;border:1px solid #fff5da9c;border-radius:28px;background:#97422e;color:#fff9e9;box-shadow:0 4px 16px #19343225;padding:10px 15px;font-size:14px;font-weight:600}
+#islandOpen svg{width:20px;height:20px}
+.studio #islandOpen,body.island> :is(header,aside,footer,#time,#move,#tour,#info,#launch,#msg,#daily,#journey,#islandOpen),#islandUI[hidden],#islandPins[hidden],#waterBed[hidden]{display:none}
+#islandUI{position:fixed;inset:0;pointer-events:none;z-index:8;color:#183a36;overflow:hidden}
+#islandUI button,#islandUI input{pointer-events:auto;cursor:pointer}
+#islandUI button{font:600 14px/1.35 system-ui;color:#264840;border:none;border-radius:26px;padding:10px 15px;white-space:nowrap;background:transparent}
+#islandUI button:hover,#islandUI [aria-pressed=true],#islandUI #walkIsland{color:#fff9e7;background:#234e43}
+#islandUI .paper{background:#fffdf2f2;box-shadow:0 5px 30px #13383121;border:1px solid #fffdf3;backdrop-filter:blur(16px);border-radius:28px;padding:5px}
+#islandHead{position:absolute;left:4%;right:4%;top:max(26px,env(safe-area-inset-top));display:flex;align-items:center;justify-content:space-between;gap:12px}
+#islandTitle{background:#fffdf2f2;padding:6px 16px 6px 6px;border-radius:20px;box-shadow:0 4px 22px #1338311a;display:flex;align-items:center;gap:13px}
+#islandName{font:700 30px/1.2 "Songti SC","Noto Serif CJK SC",serif;letter-spacing:3px;color:#173e39;text-shadow:0 1px 10px #fff9dfb0}
+body #islandTitle small{color:#47675a;display:block;font-size:10px;letter-spacing:2px;font-weight:600;margin:4px 0 0}
+#islandUI #islandExit{background:#a04432;color:#fff9ec;border-radius:14px;font-size:13px;padding:13px 12px;box-shadow:0 3px 16px #213d3617}
+#islandBottom{position:absolute;left:50%;transform:translateX(-50%);bottom:max(22px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;flex-direction:column;width:min(94%,580px)}
+#islandStops,#islandWeather,#islandSteps{display:flex;align-items:center;justify-content:space-around}
+#islandSteps{width:100%;gap:6px}
+#islandDist{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:12px}
+#trailProgress{flex:1;min-width:36px;accent-color:#af5037;height:24px;touch-action:pan-y}
+#islandUI #waterBed{background:#a64b33;color:white;padding:10px 20px}
+#islandUI #islandPins button{position:absolute;transform:translate(-50%,-105%);font-size:12px;padding:6px 13px;background:#fff9e8;color:#173f3b;box-shadow:0 4px 15px #0f302f42}
+#islandPins button:after{content:"";background:#a74632;position:absolute;bottom:-6px;left:calc(50% - 4px);border:2px solid #fff9e8;width:7px;height:7px;border-radius:100%}
+#islandUI #islandPins button:hover{color:#fff;background:#a34431}
+#islandUI #islandPins button:nth-child(2){transform:translate(3%,-60%)}
+#islandUI #islandPins button:nth-child(4){transform:translate(-110%,-60%)}
+@media(max-width:950px){#islandOpen{top:246px}}
+@media(max-width:680px){
+#islandOpen{top:max(247px,calc(env(safe-area-inset-top) + 224px));font-size:13px;padding:9px 12px}
+#islandHead{top:max(13px,env(safe-area-inset-top));align-items:flex-start;gap:9px;flex-direction:column}
+#islandWeather{align-self:flex-end}
+#islandName{font-size:23px}
+#islandTitle small{font-size:9px}
+#islandUI button{font-size:13px;padding:9px 10px}
+#islandUI #islandPins{display:none}
+#islandStops{width:100%}
+#islandSteps{gap:2px}
+#islandUI #islandStops button{padding:9px 6px}
+#islandDist{font-size:11px;margin-left:7px}
+#islandBottom{gap:7px}
+}
+@media(max-height:530px){#islandOpen{top:179px}#islandHead{top:6px;flex-direction:row}#islandBottom{bottom:7px;gap:4px}#islandUI #islandPins{display:none}#islandUI button{padding:5px 10px}}
+</style>
+<button id="islandOpen" disabled><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="6" r="3"/><path d="m2 17 7-11 8 11m-4-6 4-1 5 7M2 20q3 2 6 0t6 0 7 0"/></svg>海岛漫游</button>
+<section id="islandUI" hidden>
+<div id="islandHead"><div id="islandTitle"><button id="islandExit">← 回庭</button><div><strong id="islandName">栖庭岛</strong><small>QITING　/　ISLAND</small></div></div>
+<div id="islandWeather" class="paper"><button id="seasonIsland" aria-label="切换四季">春 · 晴</button><button id="weatherIsland">换天气</button><button id="hourIsland" aria-label="切换时间">白昼</button></div></div>
+<div id="islandPins"></div>
+<div id="islandBottom"><button id="waterBed" hidden>浇水</button><div class="paper" id="islandStops"></div>
+<div id="islandSteps" class="paper"><span id="islandDist"></span><input type="range" min="0" step="0.1" id="trailProgress" aria-label="沿环岛小径定位"><button id="paceIsland">1×</button><button id="walkIsland">一起散步</button></div></div>
+</section>
 <script>/*APP*/</script></body></html>
