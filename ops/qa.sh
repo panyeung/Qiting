@@ -27,6 +27,7 @@ if [[ "$fail" == 0 ]]; then
   run preview node feature-smoke.cjs
   run walk node camera-walk.cjs
   run camera node camera-test.cjs
+  run triage python3 ops/test_triage.py
 fi
 # Existing scripts write screenshots into /tmp.
 for f in /tmp/review3*.png /tmp/mobile31.png; do [[ ! -f "$f" ]] || cp "$f" artifacts/; done
