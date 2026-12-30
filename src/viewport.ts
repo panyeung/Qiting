@@ -34,7 +34,7 @@ export function displayController(
   function watchResume() {
     clearTimeout(resumeTimer);
     resumeTimer = window.setTimeout(() => {
-      // A suspended WebView may not schedule another frame after restoration.
+      // A WebView may stop scheduling frames during recovery or eco fallback.
       // Leave the current session intact and offer an explicit lightweight retry.
       if (!verified && !lost && !stopped && !document.hidden)
         boot.show(
@@ -46,6 +46,7 @@ export function displayController(
   }
   renderer.info.autoReset = false;
   function resize() {
+    if (!boot.hasViewport()) return;
     canvas.style.width = innerWidth + "px";
     canvas.style.height = innerHeight + "px";
     const ratio = budget.ratio(
@@ -95,6 +96,7 @@ export function displayController(
       budget.choose("eco");
       configure();
       verified = false;
+      watchResume();
       misses = 0;
       recoveries++;
       boot.show(
