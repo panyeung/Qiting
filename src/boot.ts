@@ -5,7 +5,8 @@
   const note = document.getElementById("guardNote")!;
   const actions = document.getElementById("guardActions")!;
   const safe = location.hash.split(/[#+]/).includes("safe");
-  const mobile =
+  const hasViewport = () => innerWidth > 0 && innerHeight > 0;
+  const isMobile = () =>
     matchMedia("(pointer:coarse)").matches ||
     Math.min(screen.width, innerWidth) < 680;
   let ready = false,
@@ -54,14 +55,15 @@
       note.textContent = report;
     }
   };
-  const watchdog = setTimeout(() => {
+  const timeout = () => {
     if (!ready && !failed)
       show(
         "timeout",
         "还没看到庭院？",
         "可继续等待，或以较低的图形负载重新打开。",
       );
-  }, 22000);
+  };
+  let watchdog = window.setTimeout(timeout, 22000);
   window.addEventListener("error", () => {
     if (!ready && !failed)
       show(
@@ -84,7 +86,22 @@
   );
   (window as any).QitingBoot = {
     safe,
-    mobile,
+    mobile: isMobile(),
+    hasViewport,
+    start(run: () => void) {
+      if (hasViewport()) return run();
+      // A host can preload the page in a collapsed iframe. Wait for layout
+      // before choosing a graphics budget or creating the first camera.
+      clearTimeout(watchdog);
+      const launch = () => {
+        if (!hasViewport()) return;
+        window.removeEventListener("resize", launch);
+        this.mobile = isMobile();
+        watchdog = window.setTimeout(timeout, 22000);
+        run();
+      };
+      window.addEventListener("resize", launch);
+    },
     show,
     done() {
       ready = true;
