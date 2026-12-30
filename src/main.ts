@@ -92,6 +92,7 @@ import {
   migrate,
   valid,
   simulate,
+  setRate, rate, rates,
   log,
 } from "./life";
 import { createIsland } from "./island";
@@ -997,11 +998,10 @@ function show(n) {
           )
           .join("") +
         "<hr>生活速度<br>" +
-        choices(
-          ["暂停", "正常", "3 倍", "6 倍"],
-          "speed",
-          [0, 1, 3, 6].indexOf(v.speed),
-        );
+        [...rates].sort((a,b) => a-b).map(n =>
+          btn(n === 0 ? "暂停" : n === 1 ? "正常" : n + " 倍",
+              "speed", rates.indexOf(n), rate(v) === n),
+        ).join("");
       break;
     case 5:
       html =
@@ -1468,7 +1468,7 @@ document.addEventListener("click", async (e) => {
       changed();
       break;
     case "speed":
-      v.speed = [0, 1, 3, 6][i];
+      setRate(v, rates[i]);
       break;
     case "walkway":
     case "landing": {
@@ -3007,7 +3007,7 @@ function drawWorld(now: number) {
       line.computeLineDistances();
     }
   });
-  physics?.tick(dt * v.speed, folk);
+  physics?.tick(dt * rate(v), folk);
   animateEstate(
     time,
     dt,

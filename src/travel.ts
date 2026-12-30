@@ -2,7 +2,7 @@ import { Rhythm } from "./routine";
 import { currentVisit } from "./companionship";
 import { Plan, Spot, point, stairs } from "./nav";
 import { activities, Activity, spotFor } from "./activities";
-import { State, sites, log } from "./life";
+import { State, sites, log, rate } from "./life";
 const { hypot, min, max, abs } = Math;
 const distance = (a, b) => hypot(a.x - b.x, a.z - b.z);
 function ang(a, b, dt) {
@@ -323,9 +323,13 @@ export class Travel {
     return follower.i;
   }
   tick(seconds: number, opening = 1) {
-    let dt = min(seconds, 0.65),
-      speed = this.v.speed;
-    if (!speed) return;
+    const dt = min(seconds, 0.65), speed = rate(this.v);
+    if (!speed || !Number.isFinite(dt) || dt <= 0) return;
+    // Keep each accelerated movement step within the existing 6x envelope.
+    const steps = Math.ceil(dt * speed / (0.65 * 6));
+    for (let i = 0; i < steps; i++) this.advance(dt / steps, speed, opening);
+  }
+  private advance(dt: number, speed: number, opening: number) {
     this.rhythm.advance(dt * speed, (s) => log(this.v, s));
     const yielding = this.priority();
     for (let w of this.walkers) {

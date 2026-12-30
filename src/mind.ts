@@ -1,4 +1,5 @@
 import { stops } from "./island-map";
+import { advanceHousehold } from "./household";
 import { recordMemory } from "./chronicle";
 import type { State } from "./life";
 import type { Activity } from "./activities";
@@ -93,6 +94,7 @@ export function walkLabel(index: number) {
 export function passTime(v: State, dt: number, away: boolean, write: (s: string) => void) {
   const m = mind(v);
   m.elapsed += dt;
+  advanceHousehold(v, dt, away);
   if (v.routine.mode === 2 || (v.islandGarden || 0) === 3) return;
   const season = v.season || Math.floor(((new Date().getMonth() + 10) % 12) / 3) + 1;
   if (season === 4) return;

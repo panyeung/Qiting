@@ -89,12 +89,30 @@ function initialGarden() {
   };
 }
 export type State = ReturnType<typeof initialGarden> & {
+  fastRate?: number;
   chronicle?: Chronicle;
   household?: Household;
   companion?: Companion;
   islandGarden?: number;
   settlement?: import("./settlement").Village;
 };
+// Retain the old button IDs and the version 3 speed field. Older readers
+// fall back to a normal clock for rates introduced in the new preview.
+export const rates = [0, 1, 3, 6, 5, 10, 30, 60];
+const faster = rates.slice(4);
+export function rate(v: State) {
+  return v.fastRate ?? v.speed;
+}
+export function setRate(v: State, speed: number) {
+  if (!rates.includes(speed)) return;
+  if (faster.includes(speed)) {
+    v.speed = 1;
+    v.fastRate = speed;
+  } else {
+    v.speed = speed;
+    delete v.fastRate;
+  }
+}
 export function valid(v): v is State {
   const num = (n, a, b) => Number.isFinite(n) && n >= a && n <= b,
     idx = (n, b) => Number.isInteger(n) && num(n, 0, b),
@@ -114,6 +132,7 @@ export function valid(v): v is State {
     (v.settlement === undefined || validVillage(v.settlement)) &&
     v.lamps.every((l) => idx(l, 2)) &&
     [0, 1, 3, 6].includes(v.speed) &&
+    (v.fastRate === undefined || (v.speed === 1 && faster.includes(v.fastRate))) &&
     idx(v.weather, 2) &&
     idx(v.season, 4) &&
     Number.isInteger(v.hour) &&
@@ -154,13 +173,17 @@ export function log(v: State, txt: string) {
 export function simulate(v: State, seconds: number) {
   if (!Number.isFinite(seconds) || seconds <= 0 || !v.speed || v.routine.mode === 2 || householdOnHold(v))
     return;
-  advanceAway(v, Math.min(seconds * v.speed, 86400));
+  advanceAway(v, Math.min(seconds * rate(v), 86400));
 }
 
 export function migrate(old) {
   if (old?.version === 3) {
     return {
       ...old,
+      // Earlier clients update only speed. An explicit legacy selection wins
+      // over a valid extension they carried forward unchanged.
+      ...([0, 3, 6].includes(old.speed) && faster.includes(old.fastRate)
+        ? { fastRate: undefined } : {}),
       mind: old.mind === undefined ? newMind() : old.mind,
       routine:
         old.routine === undefined

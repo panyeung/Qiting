@@ -4,6 +4,7 @@ import { photoAlbum } from "./photo-album";
 
 type Occasion = Chronicle["events"][number];
 type Note = Chronicle["memories"][number];
+type Gift = NonNullable<Occasion["gifts"]>[number];
 
 function item<K extends keyof HTMLElementTagNameMap>(tag: K, text = "") {
   const el = document.createElement(tag);
@@ -27,6 +28,9 @@ export function mountChronicle(
   const c = v.chronicle!;
   const refreshCalendar = () => openCalendar(v,
     new Date(Math.floor(c.today / 10000), Math.floor(c.today / 100) % 100 - 1, c.today % 100, 12), false);
+  // Existing pending celebrations may predate the gift fields. Past years
+  // stay unchanged: only a currently pending occasion can be prepared.
+  if (c.events.some(e => e.due !== null && !e.preparation)) refreshCalendar();
   const t = (zh: string, en: string, ja: string) => lang === "zh" ? zh : lang === "ja" ? ja : en;
   const album = slot === null ? null : photoAlbum(slot, t);
   const titles = {
@@ -55,6 +59,40 @@ export function mountChronicle(
     return who + " · " + action;
   }
   let page = 0, favorites = false, expanded = false;
+  let opened: Gift | undefined;
+  function card(e: Occasion, gift: Gift) {
+    const names = {
+      tea: t("☕ 茶杯贺卡", "☕ Teacup card", "☕ お茶のカード"),
+      art: t("✎ 画室贺卡", "✎ Studio card", "✎ アトリエのカード"),
+      island: t("△ 海岛贺卡", "△ Island card", "△ 島のカード"),
+      stars: t("✦ 星空贺卡", "✦ Starry card", "✦ 星空のカード"),
+      sun: t("☀ 晨光贺卡", "☀ Sunrise card", "☀ 朝日のカード"),
+    };
+    const author = e.kind === "mochi" ? "Pochi → Mochi" : e.kind === "pochi" ? "Mochi → Pochi" :
+      "Mochi & Pochi → " + t("你", "You", "あなた");
+    const memory = item("details");
+    memory.open = gift === opened;
+    memory.append(item("summary", gift.year + " · " + names[gift.motif]));
+    const face = item("div");
+    face.style.cssText = "padding:12px;background:#f6edd9;border-radius:12px;color:#60462c";
+    face.append(item("b",author),
+      item("p", gift.year % 2 ? t("愿今天有好心情！", "Have a lovely day!", "素敵な一日を！") :
+        t("又是特别的一天！", "A day to celebrate!", "今日は特別な日！")),
+      item("span",t("选图、绘制、系上丝带。一起拆开于 ", "Designed, drawn and tied with ribbon. Opened together on ",
+        "絵を描き、リボンを結び、一緒に開いた日 ") +
+        Math.floor(gift.received / 10000) + "/" + dateLabel(gift.received % 10000)));
+    memory.append(face, button(t("删除这次回忆", "Delete this memory", "この思い出を削除"), () => {
+      if (!e.gifts?.includes(gift) || !confirm(t("删除这次回忆并保留纪念日？",
+        "Delete this memory but keep the date?", "記念日を残してこの思い出を削除しますか？"))) return;
+      e.celebrations = e.celebrations.filter(y => y !== gift.year);
+      e.gifts = e.gifts.filter(g => g !== gift);
+      if (!e.gifts.length) delete e.gifts;
+      // Keep the high-water year so deletion never triggers a second gift.
+      save();
+    }));
+    return memory;
+  }
+  const later = new Set<Occasion>();
   const save = (message = "") => {
     draw(message);
     changed();
@@ -134,9 +172,41 @@ export function mountChronicle(
     list.ontoggle = () => { expanded = list.open; };
     list.append(item("summary", t("纪念日", "Calendar", "記念日") + " · " + c.events.length));
     const box = item("div");
+    const upcoming = c.events.find(e => e.preparation && e.due === null);
+    if (upcoming) el.append(item("p", upcoming.preparation.wrapped ?
+      t("书边多了一封系着丝带的信。", "A ribbon-tied envelope rests by the books.", "本のそばにリボンを結んだ封筒があります。") :
+      t("桌上多了彩纸和铅笔，有人在悄悄画画。", "Colored paper and pencils. Someone is sketching a surprise.",
+        "机に色紙と鉛筆。誰かがこっそり絵を描いています。")));
     for (const e of c.events) {
       const name = e.name || titles[e.kind];
       const when = e.md ? dateLabel(e.md) : t("日期不详", "Undated", "日付不明");
+      const year = e.due;
+      if (year !== null && !later.has(e)) {
+        const observed = e.md === 229 && new Date(Date.UTC(year, 2, 0)).getUTCDate() === 28
+          ? 228 : e.md;
+        const today = year * 10000 + observed === c.today;
+        const resolve = (celebrate: boolean) => {
+          const prep = e.preparation;
+          if (!c.events.includes(e) || e.due !== year || prep?.year !== year || !prep.wrapped) return;
+          e.last = year;
+          e.due = null;
+          delete e.preparation;
+          if (!celebrate) return save();
+          e.celebrations.push(year);
+          if (e.celebrations.length > 100) e.celebrations.shift();
+          opened = { year, motif: prep.motif, received: c.today };
+          e.gifts = [...(e.gifts ?? []), opened].filter(g => g.year >= e.celebrations[0]);
+          expanded = true;
+          save(name + " · " + t("一起拆开了礼物。", "We opened the gift together.", "一緒に贈り物を開けました。"));
+        };
+        const action = today ? t("庆祝", "Celebrate", "お祝い") : t("补庆", "Celebrate late", "後祝い");
+        el.append(item("h3", year + "/" + dateLabel(observed) + " · " + name),
+          item("p", t("彩带挂好了，桌上的信封还没拆。", "Ribbons are up. A sealed envelope awaits.",
+            "飾りつけが終わり、机に封筒が置かれています。")),
+          button(action, () => resolve(true)),
+          button(t("稍后", "Later", "後で"), () => { later.add(e); draw(); }),
+          button(t("跳过", "Skip", "見送る"), () => resolve(false)));
+      }
       const editable = kinds.some(id => id === e.kind);
       const origin = !editable && e.firstYear ? (e.firstYear - 1) + "/" : "";
       const row = item("div", origin + when + " · " + name);
@@ -144,6 +214,7 @@ export function mountChronicle(
       if (e.celebrations.length)
         row.append(item("br"),item("span", t("已庆祝", "Celebrated", "お祝い済み") +
           " " + e.celebrations.join(", ")));
+      for (const gift of e.gifts?.slice().reverse() ?? []) row.append(card(e, gift));
       if (editable) {
         row.append(item("br"),button(t("修改", "Edit", "編集"), () => editor(box,e)),
           button(t("删除日期", "Delete date", "日付を削除"), () => {

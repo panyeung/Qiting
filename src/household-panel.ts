@@ -49,7 +49,10 @@ export function mountHousehold(el: HTMLElement, v: State, lang: Language, change
         if (save) changed();
       };
     }
-    const basket = group(t("相约野餐", "Picnics", "ピクニック"), 0);
+    const basket = group(t("花圃与野餐", "Garden and picnics", "花畑とピクニック"), 0);
+    add(basket, "p", t(`Mochi 照料花木和茶树，生长 ${h.growth}/3。雨天长得快，冬天休眠。`,
+      `Mochi’s flowers and tea · ${h.growth}/3. Rain speeds growth. Winter pauses it.`,
+      `Mochi の花とお茶 · ${h.growth}/3。雨で早く育ち、冬は休みます。`));
     add(basket, "p", t(`晴天一起喝茶吃水果。待两位休息好再出门。已野餐 ${h.picnics} 次。`,
       `One tea and one fruit. Both must be rested, with clear weather. Picnics · ${h.picnics}`,
       `晴れて二人が元気な時に、お茶と果物を一つずつ。これまで ${h.picnics} 回。`));

@@ -141,3 +141,28 @@ export function picnic(v: State) {
   h.traces.cup ||= 1;
   return true;
 }
+
+function progress(v: State, h: Household, season: number, away: boolean) {
+  h.step = Math.min(Number.MAX_SAFE_INTEGER, h.step + 1);
+  const mochi = rested(v, 0);
+  h.lastSeason = season;
+  if (mochi && season !== 4 && v.weather !== 2) {
+    h.growth += v.weather === 1 ? 2 : 1;
+    if (h.growth >= 3) {
+      h.growth -= 3;
+      for (const k of ["flower", "tea", "fruit"] as const)
+        h.stock[k] = Math.min(CAP, h.stock[k] + 1);
+    }
+  }
+
+}
+
+export function advanceHousehold(v: State, seconds: number, away: boolean): void {
+  if (!v.speed || v.routine.mode === 2 || householdOnHold(v) || !Number.isFinite(seconds) || seconds <= 0) return;
+  const h = household(v);
+  const season = v.season || Math.floor(((new Date().getMonth() + 10) % 12) / 3) + 1;
+  // Consume only the supplied delta, never calendar time a second time on load.
+  const time = h.remainder + Math.min(seconds, 86400);
+  h.remainder = time % TICK;
+  for (let i = 0; i < Math.floor(time / TICK); i++) progress(v, h, season, away);
+}

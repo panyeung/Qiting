@@ -123,6 +123,38 @@ export function recordMemory(v: State, entry: Entry): void {
   c.memories.unshift(fromEntry(entry, date));
 }
 
+function design(c: Chronicle, year: number, eventDate: number): Card["motif"] {
+  const choices = new Set<Card["motif"]>();
+  for (const m of c.memories) {
+    if (!m.date || m.date > eventDate) continue;
+    if (m.who === 4) choices.add("island");
+    if (m.who === 2 && m.activity === 7) choices.add("tea");
+    if (m.who === 2 && m.activity === 6) choices.add("art");
+  }
+  return choices.size ? [...choices][year % choices.size] : year % 2 ? "stars" : "sun";
+}
+
+function observed(md: number, year: number) {
+  return md === 229 && !validDay(229, year) ? 228 : md;
+}
+
+// Use local calendar fields, not elapsed milliseconds across a DST change.
+// Even a long absence can prepare at most one card per occasion. No annual
+// celebration is consumed until the player explicitly joins or skips it.
+function prepare(c: Chronicle, e: Event, latest: number, now: Date) {
+  const year = e.due ?? latest + 1;
+  const md = observed(e.md, year);
+  const days = (Date.UTC(year, Math.floor(md / 100) - 1, md % 100) -
+    Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000;
+  if (days > 2 || year < e.firstYear || year <= e.last || !isYear(year)) {
+    delete e.preparation;
+    return;
+  }
+  if (e.preparation?.year !== year)
+    e.preparation = { year, motif: design(c, year, year * 10000 + md), wrapped: false };
+  if (days <= 1) e.preparation.wrapped = true;
+}
+
 export function openCalendar(v: State, now: Date, newGarden: boolean): void {
   const year = now.getFullYear();
   if (!isYear(year)) return;
@@ -140,6 +172,12 @@ export function openCalendar(v: State, now: Date, newGarden: boolean): void {
     v.chronicle = c;
   }
   v.chronicle.today = today;
+  for (const e of v.chronicle.events) {
+    if (!e.md) continue;
+    const latest = today % 10000 >= observed(e.md,year) ? year : year - 1;
+    e.due = latest >= e.firstYear && latest > e.last ? latest : null;
+    prepare(v.chronicle,e,latest,now);
+  }
 }
 
 export function hasPrivateDates(v: State): boolean {

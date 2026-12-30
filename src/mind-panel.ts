@@ -80,6 +80,11 @@ export function mindPanel(v: State, travel: Travel, lang: Language = "zh") {
     `留守中の${span} · ふたりの思い出 ${recap.events}件`) + '</div>' : "";
   const garden = [say("待萌发","Dormant","種"),say("发芽","Sprouts","発芽"),say("含苞","Buds","つぼみ"),say("盛开","In bloom","満開")];
   const news = [companionSummary(v, lang), ...companionStories(v, lang)].filter(Boolean);
+  const h = v.household;
+  if (h) {
+    news.push(say("Mochi 的花木和茶树", "Mochi’s flowers and tea", "Mochi の花とお茶") + " · " + h.growth + "/3");
+
+  }
   const total = v.routine.counts.reduce((a,b) => a + b, m.walks) + (v.companion?.quietTotal ?? 0);
   return `${style}<div class="m-friends">
     <div class="m-line"><b>${relation}</b><span>${say("亲密度","Bond","親密度")}　${bond} / 100</span></div>

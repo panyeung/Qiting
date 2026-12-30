@@ -1,4 +1,4 @@
-import { State, log } from "./life";
+import { State, log, rate } from "./life";
 import { passTime, rememberWalk } from "./mind";
 import { stops } from "./island-map";
 import { distance, Paths, Spot } from "./roam-nav";
@@ -208,7 +208,7 @@ export class Journey {
   tick(dt: number, selected: number, stick: Spot) {
     this.time += dt;
     const v = this.v;
-    if (v.speed) passTime(v, dt * v.speed, false, (s) => log(v, s));
+    if (v.speed) passTime(v, dt * rate(v), false, (s) => log(v, s));
     for (const [i, h] of this.hikers.entries()) {
       h.think -= dt;
       h.cooldown -= dt;

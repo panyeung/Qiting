@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const bundle = require("esbuild").buildSync({
   stdin: {
     contents:
-      'export * from "./roam-nav";export * from "./island-map";export {landscape} from "./island-land"; export {Journey} from "./roam-life"; export {start,valid} from "./life";',
+      'export * from "./roam-nav";export * from "./island-map";export {landscape} from "./island-land"; export {Journey} from "./roam-life"; export {start,valid,setRate} from "./life";',
     resolveDir: __dirname + "/src",
   },
   bundle: true,
@@ -103,3 +103,11 @@ assert(valid(state));
 console.log(
   "Independent travel, invitations, follow, autonomy and save validation passed",
 );
+for (const speed of [0,1,3,5,6,10,30,60]) {
+  const garden = start();
+  m.exports.setRate(garden,speed);
+  const walk = new Journey(paths,garden,stops[0],()=>{});
+  for(let i=0; i<10; i++) walk.tick(.1,0,at(0,0));
+  assert(Math.abs(garden.mind.elapsed-speed)<1e-6, "Island rate " + speed);
+  if (speed===60) assert.equal(garden.household.step,2);
+}
