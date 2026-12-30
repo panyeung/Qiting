@@ -97,3 +97,47 @@ export function validHousehold(value: unknown): boolean {
     (h.plan === "wrapped" ? g.openedAt === null :
       h.plan === "given" && count(g.openedAt, h.step) && g.openedAt >= g.madeAt);
 }
+
+export function share(h: Household, k: Resource, quantity: number) {
+  if (!count(quantity, h.player[k])) return false;
+  h.shared[k] = quantity;
+  return true;
+}
+function spend(h: Household, k: Resource, amount = 1) {
+  const own = Math.min(h.stock[k], amount);
+  const shared = amount - own;
+  if (shared > h.shared[k] || shared > h.player[k]) return null;
+  h.stock[k] -= own;
+  h.player[k] -= shared;
+  h.shared[k] -= shared;
+  return shared;
+}
+const rested = (v: State, i: number) => v.people[i].energy >= 30;
+const filming = new WeakSet<State>();
+export function setHouseholdFilming(v: State, blocked: boolean) {
+  if (blocked) filming.add(v);
+  else filming.delete(v);
+}
+export function householdOnHold(v: State) {
+  return filming.has(v);
+}
+export function canMeet(v: State) {
+  return !!v.speed && !filming.has(v) && rested(v, 0) && rested(v, 1);
+}
+export function canPicnic(v: State) {
+  const h = v.household;
+  return !!h && canMeet(v) && v.weather === 0 &&
+    h.picnics < Number.MAX_SAFE_INTEGER &&
+    h.stock.tea + h.shared.tea > 0 &&
+    h.snack + h.stock.fruit + h.shared.fruit > 0;
+}
+export function picnic(v: State) {
+  if (!canPicnic(v)) return false;
+  const h = v.household;
+  spend(h, "tea");
+  if (h.snack) h.snack--;
+  else spend(h, "fruit");
+  h.picnics++;
+  h.traces.cup ||= 1;
+  return true;
+}

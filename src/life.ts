@@ -1,5 +1,6 @@
 import { defaults, safeRoutine } from "./routine";
-import { validHousehold, type Household } from "./household";
+import { validCompanion, type Companion } from "./companionship";
+import { householdOnHold, validHousehold, type Household } from "./household";
 import { validChronicle, type Chronicle } from "./chronicle";
 import { newMind, validMind } from "./mind";
 import { advanceAway } from "./mind-away";
@@ -90,6 +91,7 @@ function initialGarden() {
 export type State = ReturnType<typeof initialGarden> & {
   chronicle?: Chronicle;
   household?: Household;
+  companion?: Companion;
   islandGarden?: number;
   settlement?: import("./settlement").Village;
 };
@@ -106,6 +108,7 @@ export function valid(v): v is State {
     v.lamps.length === 14 &&
     safeRoutine(v.routine) &&
     validMind(v.mind) &&
+    (v.companion === undefined || validCompanion(v.companion)) &&
     (v.household === undefined || validHousehold(v.household)) &&
     (v.chronicle === undefined || validChronicle(v.chronicle)) &&
     (v.settlement === undefined || validVillage(v.settlement)) &&
@@ -149,7 +152,7 @@ export function log(v: State, txt: string) {
   v.logs.length = Math.min(40, v.logs.length);
 }
 export function simulate(v: State, seconds: number) {
-  if (!Number.isFinite(seconds) || seconds <= 0 || !v.speed || v.routine.mode === 2)
+  if (!Number.isFinite(seconds) || seconds <= 0 || !v.speed || v.routine.mode === 2 || householdOnHold(v))
     return;
   advanceAway(v, Math.min(seconds * v.speed, 86400));
 }

@@ -119,3 +119,18 @@ test("a late companion at the other desk avoids double credit after a seat swap"
   assert.deepEqual(t.v.mind.diary.map(e => [e.who, e.activity]), [[2,6]]);
   assert.deepEqual(t.v.mind.habits.map(row => row[6]), [1,1]);
 });
+
+test("walking away before the individual or joint time threshold creates no entry", () => {
+  for (const pair of [true,false]) {
+    const t=garden();
+    if(pair) assert(t.pair(["atelier0","atelier1"]));
+    else assert(t.use(0,"atelier0",true));
+    until(t,()=>pair?t.rhythm.jointTime>=4:t.rhythm.elapsed[0]>=5);
+    t.stop(0);
+    if (pair) t.stop(1);
+    for(let i=0;i<100;i++) t.tick(.1);
+    assert.equal(t.v.mind.diary.length,0);
+    assert.equal(t.v.routine.counts[6],0);
+    assert.deepEqual(t.v.mind.habits.map(h=>h[6]),[0,0]);
+  }
+});

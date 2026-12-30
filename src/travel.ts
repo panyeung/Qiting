@@ -1,4 +1,5 @@
 import { Rhythm } from "./routine";
+import { currentVisit } from "./companionship";
 import { Plan, Spot, point, stairs } from "./nav";
 import { activities, Activity, spotFor } from "./activities";
 import { State, sites, log } from "./life";
@@ -23,6 +24,8 @@ export class Walker {
   phase = "空闲";
   hold = false;
   manual = false;
+  accompanying = false;
+  picnic = false;
   constructor(
     public i: number,
     public place: number,
@@ -44,6 +47,13 @@ export class Walker {
     }
     return { x, y, z, l: this.pos.l };
   }
+}
+// Slow the actual stride too. The walking animation follows distance, so
+// this preserves foot contacts and leaves the sleeping resident undisturbed.
+export function walkPace(w: Walker, other: Walker, filming: boolean) {
+  if (w.manual || filming || other.leaving || other.active?.mode !== "lie" ||
+      other.blend < 1 || w.pos.l !== other.pos.l) return 1;
+  return .6 + .4 * min(1, max(0, (distance(w.pos, other.actual) - 2) / 2));
 }
 export class Travel {
   plan: Plan;
@@ -69,6 +79,8 @@ export class Travel {
       if (!a) a = point(3.2 + i * 1.6, -3.8);
       let w = new Walker(i, p.dest, a, this.plan);
       w.manual = spawn?.manual === true;
+      w.picnic = w.manual && spawn?.picnic === true &&
+        !!v.companion?.picnic && v.companion.picnic.phase !== "waiting";
       this.walkers.push(w);
       let seat = this.options.find((q) => q.key === spawn?.seat);
       if (
@@ -78,6 +90,7 @@ export class Travel {
         !this.occupied.includes(seat.key)
       ) {
         w.active = seat;
+        w.accompanying = !w.manual && spawn.accompanying === true;
         w.blend = 1;
         w.phase = seat.label;
         w.heading = seat.yaw;
@@ -97,12 +110,16 @@ export class Travel {
         }
       }
     }
+    currentVisit(this);
   }
   snapshot() {
+    currentVisit(this);
     for (let w of this.walkers)
       (this.v.people[w.i] as any).location = {
         ...w.pos,
         manual: w.manual,
+        ...(w.picnic ? { picnic: true } : {}),
+        ...(w.accompanying && !w.leaving ? { accompanying: true } : {}),
         elapsed: this.rhythm.elapsed[w.i],
         credit: this.rhythm.credited ? this.rhythm.joint : -1,
         seat: w.leaving ? null : w.active?.key || null,
@@ -176,6 +193,9 @@ export class Travel {
     this.v.people[i].dest = w.place;
     this.v.people[i].left = 60;
     w.manual = true;
+    w.accompanying = false;
+    w.picnic = false;
+    currentVisit(this);
   }
   request(
     i: number,
@@ -225,7 +245,11 @@ export class Travel {
     w.goal = goal;
     w.wait = 0;
     let p = this.v.people[i];
+    // A new reservation replaces even a visit at the very same desk.
+    if (this.v.companion) delete this.v.companion.session;
     w.manual = !auto;
+    w.accompanying = false;
+    w.picnic = false;
     p.left = auto ? 55 : 150;
     p.reason = auto
       ? "自主活动"
@@ -254,9 +278,11 @@ export class Travel {
   pair(keys: string[], auto = false) {
     let backup = this.walkers.map((w) => ({ ...w })),
       people = this.v.people.map((p) => ({ ...p }));
+    const visit = this.v.companion?.session;
     if (this.use(0, keys[0], auto) && this.use(1, keys[1], auto)) return true;
     this.walkers.forEach((w, i) => Object.assign(w, backup[i]));
     this.v.people.forEach((p, i) => Object.assign(p, people[i]));
+    if (visit) this.v.companion.session = visit;
     return false;
   }
   // Keep the full stair run and its two narrow landings clear for opposite traffic.
@@ -326,7 +352,7 @@ export class Travel {
         w.heading = ang(w.heading, w.active.yaw, dt);
         continue;
       }
-      let left = dt * 1.52 * Math.sqrt(speed);
+      let left = dt * 1.52 * Math.sqrt(speed) * walkPace(w, other, this.rhythm.filming);
       while (w.route.length && left > 0) {
         let q = w.route[0],
           d = distance(w.pos, q),
@@ -413,14 +439,6 @@ export class Travel {
             ? "已抵达指定位置"
             : "抵达" + sites[w.place].name),
     );
-    let other = this.walkers[1 - w.i];
-    if (
-      !other.route.length &&
-      distance(other.actual, w.actual) < 3 &&
-      other.pos.l === w.pos.l
-    ) {
-      for (let q of this.v.people) q.bond = min(100, q.bond + 1);
-    }
   }
   state() {
     return this.walkers.map((w) => ({

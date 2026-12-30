@@ -14,9 +14,12 @@ import { mountCheckpoint } from "./checkpoint";
 import { probe } from "./radiance";
 import { local } from "./language";
 import { mountChronicle } from "./chronicle-panel";
+import { mountHousehold } from "./household-panel";
 import { savePhoto } from "./photo-album";
 import { mindPanel } from "./mind-panel";
+import { companionGlance } from "./companionship";
 import { Homecoming } from "./homecoming";
+import { setHouseholdFilming } from "./household";
 import { openCalendar, hasPrivateDates, withoutPrivateDates } from "./chronicle";
 import { exportGarden } from "./garden-export";
 import { Director, styles, delays } from "./camera/director";
@@ -436,7 +439,7 @@ const language = "zh";
 let section = 0;
 function dashboard() {
   return '<div class="subnav living-tabs">' +
-    choices(["活动","日常","声音","心声","回忆"], "dailyTab", section) + "</div>";
+    choices(["活动","日常","声音","心声","回忆","家园"], "dailyTab", section) + "</div>";
 }
 function persistLiving() {
   if (!writable || readingSlot || replacing) {
@@ -523,6 +526,7 @@ function life() {
       audioSettings,
       () => '<div id="mindPanel"></div>',
       () => '<div id="chroniclePanel" class="gardenBook"></div>',
+      () => '<div id="householdPanel" class="gardenBook"></div>',
     ][section]();
   if (section === 4) mountChronicle($("#chroniclePanel"), v, language, persistLiving, writable ? slot : null);
   if ($("#volume"))
@@ -534,8 +538,10 @@ function life() {
   refreshHud();
 }
 function refreshHud() {
+  const homePanel = $("#householdPanel");
+  if (homePanel && panel === 7) mountHousehold(homePanel, v, language, persistLiving, travel);
   if ($("#mindPanel")) {
-    const html = mindPanel(v, travel);
+    const html = mindPanel(v, travel, language);
     if (html !== lastThought || !$("#mindPanel").firstChild)
       $("#mindPanel").innerHTML = lastThought = html;
   }
@@ -1182,7 +1188,7 @@ document.addEventListener("click", async (e) => {
       section = 0;
       return life();
     case "dailyTab":
-      if (!Number.isInteger(i) || i < 0 || i > 4) return;
+      if (!Number.isInteger(i) || i < 0 || i > 5) return;
       section = i;
       return life();
     case "rhythm":
@@ -1801,6 +1807,10 @@ function wake() {
   rig.stop();
 }
 const homecoming = new Homecoming();
+let suspendAway = false;
+function takingPicture() {
+  return lens.enabled || clip.active() || exporting || film.busy() || onStage || board.active();
+}
 function canWelcome() {
   return writable && !readingSlot && !replacing && mode === 0 && panel < 0 &&
     !placing && !editing && !locked && !pinned && !director.active &&
@@ -1825,8 +1835,10 @@ for (const event of [
       )
         return;
       // Capture quiet modes before wake() and the recorder clear them on hide.
-      if (event === "visibilitychange" && document.hidden && travel)
+      if (event === "visibilitychange" && document.hidden && travel) {
+        suspendAway ||= takingPicture() || editing || placing;
         homecoming.leave(canWelcome());
+      }
       const was = director.active;
       wake();
       if (
@@ -2817,6 +2829,9 @@ function drawWorld(now: number) {
   const date = new Date();
   if (v.chronicle?.today !== date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate())
     openCalendar(v, date, false);
+  const filming = takingPicture();
+  travel.rhythm.filming = filming;
+  setHouseholdFilming(v, filming || editing || placing);
   if (outdoors) {
     island.frame(renderer, real, lens);
     sound.update(travel, { x: 0, y: 1, z: 40 }, now / 1000);
@@ -2954,8 +2969,11 @@ function drawWorld(now: number) {
       const cycle = (travel.rhythm.jointTime + 11.2 - i * 0.55) % 12;
       const turn = cycle < 4 ? Math.pow(Math.sin((Math.PI * cycle) / 4), 2) : 0;
       a.glance((i ? -1 : 1) * (joint === 0 ? 1 : -1) * turn, cycle);
+    } else if (joint < 0 && !filming && !w.hold) {
+      const turn = companionGlance(travel, i);
+      if (turn) a.glance(turn, v.companion?.session?.elapsed ?? 0);
     } else if (pairs[joint] === "atelier") {
-      const turn = studioGlance(travel, i, lens.enabled || clip.active() || exporting);
+      const turn = studioGlance(travel, i, filming);
       if (turn) a.glance(turn, travel.rhythm.jointTime);
     }
     if (a.gesture >= 0 && a.clock >= lengths[k]) a.gesture = -1;
@@ -3253,8 +3271,9 @@ async function init() {
       store();
     } else if (hidden) {
       const awaySeconds = (Date.now() - hidden) / 1000;
+      openCalendar(v, new Date(), false);
       if (
-        !outdoors &&
+        !outdoors && !suspendAway &&
         awaySeconds > 60 &&
         v.speed &&
         v.routine.mode !== 2
@@ -3264,6 +3283,7 @@ async function init() {
         actors();
       }
       homecoming.arrive(travel, awaySeconds, canWelcome());
+      suspendAway = false;
       hidden = 0;
       last = performance.now();
     }

@@ -1,4 +1,4 @@
-const cacheName = "qiting-v450-preview1-" + self.registration.scope;
+const cacheName = "qiting-v460-preview1-" + self.registration.scope;
 const files = [
   "index.html",
   "manifest.webmanifest",

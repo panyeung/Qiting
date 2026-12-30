@@ -65,4 +65,6 @@ export function advanceAway(v: State, seconds: number) {
   }
   travel.snapshot();
   v.islandGarden = virtual.islandGarden;
+  if (virtual.companion) v.companion = virtual.companion;
+  if (virtual.household) v.household = virtual.household;
 }
