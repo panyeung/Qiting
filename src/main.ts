@@ -8,7 +8,8 @@ import { boot, budget, displayController } from "./viewport";
 import { koi, steam } from "./craft";
 import { tableau, cuts, shotNames } from "./film";
 import { atmosphere } from "./seasons";
-import { commitReplacement, mountSync } from "./sync";
+import { commitReplacement, mountSync, writeWorld } from "./sync";
+import { mountCheckpoint } from "./checkpoint";
 import { probe } from "./radiance";
 import { mindPanel } from "./mind-panel";
 import { Director, styles, delays } from "./camera/director";
@@ -618,7 +619,6 @@ let writable = false,
 async function store(backupItems?: typeof v.items) {
   // A queued autosave of the old world must not undo a committed replacement.
   if (replacing) return false;
-  let pending: IDBTransaction | undefined;
   try {
     if (travel && v === travel.v) travel.snapshot();
     v.stamp = Date.now();
@@ -626,43 +626,12 @@ async function store(backupItems?: typeof v.items) {
     const key = 400 + slot + (backupItems ? 10 : 0);
     const data = backupItems ? { ...v, items: backupItems } : v;
     if (db) {
-      const t = db.transaction("world", "readwrite");
-      pending = t;
-      await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => {
-          // A committed transaction can have a completion event still queued.
-          try {
-            t.abort();
-          } catch {
-            return;
-          }
-          reject(new Error("write timeout"));
-        }, WRITE_TIMEOUT);
-        t.oncomplete = () => {
-          clearTimeout(timer);
-          resolve();
-        };
-        t.onabort = () => {
-          clearTimeout(timer);
-          reject(t.error);
-        };
-        try {
-          t.objectStore("world").put(data, key);
-        } catch (error) {
-          clearTimeout(timer);
-          reject(error);
-        }
-      });
+      await writeWorld(db, WRITE_TIMEOUT, (worlds) => worlds.put(data, key));
     } else {
       localStorage.setItem("qitingEstate3" + key, JSON.stringify(data));
     }
     return true;
   } catch {
-    try {
-      pending?.abort();
-    } catch {
-      /* Already finished. */
-    }
     toast("保存失败，请导出存档");
     return false;
   }
@@ -690,8 +659,10 @@ async function replaceWorld(data: ReturnType<typeof start>) {
   }
 }
 async function readSlot(n: number): Promise<any> {
-  if (!db)
-    return JSON.parse(localStorage.getItem("qitingEstate3" + n) || "null");
+  if (!db) {
+    const row = localStorage.getItem("qitingEstate3" + n);
+    return row === null ? undefined : JSON.parse(row);
+  }
   return withTimeout(
     new Promise((res, rej) => {
       const req = db.transaction("world").objectStore("world").get(n);
@@ -1017,7 +988,7 @@ function show(n) {
           ? "本机世界 · 自动保存<br>"
           : "临时庭院 · 不会自动保存。请先导出 JSON，再点选庭院重试。<br>") +
         choices(["庭院一", "庭院二", "庭院三"], "slot", slot - 1) +
-        "<hr>" +
+        (writable ? '<section id="checkpointPanel" aria-label="手动检查点"></section>' : "<hr>") +
         btn("导出 JSON", "export") +
         btn("导入 JSON", "import") +
         btn("恢复修改前备份", "backup") +
@@ -1034,23 +1005,23 @@ function show(n) {
     const selected = slot,
       saved = v,
       host = $("#syncPanel");
-    mountSync(
-      host,
-      selected,
-      () => {
-        if (
-          !host.isConnected ||
-          outdoors ||
-          slot !== selected ||
-          v !== saved ||
-          !writable
-        )
-          throw Error("庭院已切换，请重开存档面板");
-        travel.snapshot();
-        return { ...v, stamp: Date.now() };
+    const snapshot = () => {
+      if (
+        !host.isConnected || outdoors || slot !== selected || v !== saved ||
+        !writable || replacing || readingSlot
+      )
+        throw Error("庭院已切换或正在读写，请重开存档面板");
+      travel.snapshot();
+      return { ...v, stamp: Date.now() };
+    };
+    mountCheckpoint($("#checkpointPanel"), {
+      slot: selected, db, readSlot, snapshot, download, timeout: WRITE_TIMEOUT,
+      async restore(data) {
+        await replaceWorld(data);
+        toast("已回到检查点 · 可用「恢复修改前备份」撤销");
       },
-      replaceWorld,
-    );
+    });
+    mountSync(host, selected, snapshot, replaceWorld);
   }
   statusLine();
 }

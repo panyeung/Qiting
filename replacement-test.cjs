@@ -12,7 +12,7 @@ const editEnd = source.indexOf("function place(", editStart);
 assert(editStart >= 0 && editEnd > editStart);
 const fixture = `
 import {start, migrate, valid, simulate, log} from "./src/life";
-import {commitReplacement} from "./src/sync";
+import {commitReplacement, writeWorld} from "./src/sync";
 import {inside, furnitureBoxes as movables} from "./src/nav";
 export {commitReplacement};
 export function app(db, localStorage, initial) {
