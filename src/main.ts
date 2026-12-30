@@ -265,7 +265,7 @@ let island: ReturnType<typeof createIsland>,
   outdoors = false;
 let film: ReturnType<typeof filmDialog>;
 function resize() {
-  if (film?.busy()) return;
+  if (film?.busy() || !boot.hasViewport()) return;
   cam.aspect = innerWidth / innerHeight;
   cam.updateProjectionMatrix();
   display.resize();
@@ -2736,7 +2736,14 @@ let last = performance.now(),
   time = 0;
 function loop(now) {
   requestAnimationFrame(loop);
-  if (film?.busy() || document.hidden || !travel || readingSlot || replacing) {
+  if (
+    film?.busy() ||
+    document.hidden ||
+    !boot.hasViewport() ||
+    !travel ||
+    readingSlot ||
+    replacing
+  ) {
     last = now;
     return;
   }
