@@ -1,3 +1,4 @@
+import { Transition, Occlusion } from "./camera/spatial";
 import { Rig, save, read, clamp } from "./camera/rig";
 import { input } from "./camera/input";
 import { covered, wingAt } from "./layout";
@@ -106,7 +107,7 @@ const projectFilm = projection(base);
 const control = new OrbitControls(cam, canvas);
 control.disconnect();
 const rig = new Rig(cam, control.target);
-const release = "3.5.1";
+const release = "3.5.2";
 
 control.maxPolarAngle = 1.52;
 control.minDistance = 3;
@@ -182,6 +183,7 @@ let yaw = 0,
   pitch = 0,
   keys = new Set<string>();
 function home() {
+  rig.mode = 0;
   cam.fov = 25;
   cam.updateProjectionMatrix();
   view = 0;
@@ -210,7 +212,7 @@ function resize() {
   );
   renderer.setSize(innerWidth, innerHeight);
   if (outdoors) island.resize();
-  else if (!view) home();
+  else if (!view && !travel) home();
 }
 onresize = resize;
 resize();
@@ -230,7 +232,7 @@ function levels(n) {
 function upstairs(x, z) {
   return x >= -9.4 && x <= 16 && z >= -14 && (z <= -8 || (x >= 8 && z <= -1));
 }
-let travel: Travel,
+var travel: Travel,
   physics: Playground,
   eyeLevel = 0;
 let lines = [],
@@ -319,13 +321,7 @@ const shared = [
   ["桧木内汤", "hinoki"],
 ];
 function follow(i, both = false) {
-  home();
-  who = i;
-  paired = both;
-  view = 1;
-  control.enabled = false;
-  keepFocus = true;
-  show(-1);
+  enter(1, i, both);
 }
 function useItem(name, key) {
   let i = names.indexOf(name);
@@ -710,11 +706,20 @@ function show(n) {
     case 0:
       html =
         choices(
-          ["自由旋转", "跟随 " + p.name, "第一人称", "电影漫游", "等距俯视"],
+          ["俯瞰", "跟随 " + p.name, "第一人称", "远景欣赏", "自由飞行"],
           "view",
           view,
         ) +
-        "<p>拖动平移 · 右键环绕 · 双指捏合、旋转或上下滑动</p>" +
+        btn("Mochi", "track", 0) +
+        btn("Pochi", "track", 1) +
+        btn("双人", "track", 2) +
+        btn("复位", "resetRig") +
+        btn("？", "helpRig") +
+        (view === 2 || view === 4 ? btn("锁定鼠标", "mouseLook") : "") +
+        (view === 4 ? btn("升高", "rise", 1) + btn("降低", "rise", -1) : "") +
+        "<details><summary>操作指南</summary><p>俯瞰拖动平移，右键环绕。双指捏合缩放，扭转旋转，上下滑动调俯仰。双击角色跟随，跟随时双指上下调整构图。双击空地返回。</p><p>步行和飞行时左下摇杆移动，滑动环顾。双击地面步行。键盘 WASD 移动，Q/E 旋转或升降，Esc 释放鼠标。</p>" +
+        btn(memory.noHelp ? "开启提示" : "关闭提示", "toggleHelp") +
+        "</details>" +
         settingsMenu() +
         "<hr>空间聚焦<br>" +
         choices(
@@ -1065,29 +1070,26 @@ document.addEventListener("click", async (e) => {
       delete rig.options[rig.device + view];
       save("settings", rig.options);
       return show(0);
+    case "track":
+      return follow(i % 2, i === 2);
+    case "resetRig":
+      return enter(view, who, paired, true);
+    case "helpRig":
+      return hint(true);
+    case "toggleHelp":
+      memory.noHelp = !memory.noHelp;
+      remember();
+      return show(0);
+    case "mouseLook":
+      show(-1);
+      return canvas
+        .requestPointerLock()
+        ?.catch(() => toast("浏览器不支持锁定，请拖动环顾"));
+    case "rise":
+      eye.y = clamp(eye.y + i * 2, 0.45, 65);
+      return;
     case "view":
-      home();
-      view = i;
-      control.enabled = i === 0 || i === 4;
-      if (i === 4) {
-        cam.position
-          .set(30, 31.65, 30)
-          .multiplyScalar(Math.max(1.1, 1.32 / cam.aspect));
-        control.update();
-        rig.sync();
-      }
-      if (i === 2) {
-        levels(0);
-        eyeLevel = 0;
-        eye.set(4, 1.67, 6);
-        yaw = pitch = 0;
-        $("#move").innerHTML =
-          "<span></span>" +
-          btn("↑", "key", 0) +
-          "<span></span>" +
-          ["←", "↓", "→"].map((x, k) => btn(x, "key", k + 1)).join("");
-      }
-      return show(-1);
+      return enter(i);
     case "mode":
       mode = i;
       return show(i === 2 ? 3 : 2);
@@ -1341,17 +1343,296 @@ info.addEventListener("input", (e) => {
   rig.settings[k] = t.type === "checkbox" ? t.checked : Number(t.value);
   save("settings", rig.options);
 });
+const blend = new Transition(),
+  cover = new Occlusion();
+const memory = read("modes", {});
+let path = [],
+  joyX = 0,
+  joyY = 0,
+  joystick = false;
+const pad = document.createElement("div");
+pad.id = "joy";
+pad.innerHTML = "<i></i>";
+pad.hidden = true;
+document.body.append(pad);
+function resetPad() {
+  joyX = joyY = 0;
+  joystick = false;
+  pad.hidden = true;
+}
+function pose() {
+  return {
+    view,
+    who,
+    paired,
+    floor,
+    center: rig.center.toArray(),
+    theta: rig.theta,
+    el: rig.el,
+    radius: rig.radius,
+    lift: rig.lift,
+    eye: eye.toArray(),
+    eyeLevel,
+    yaw,
+    pitch,
+    fov: cam.fov,
+  };
+}
+function remember() {
+  if (outdoors || onStage || !travel) return;
+  memory[view] = pose();
+  memory.last = view;
+  save("modes", memory);
+}
+function enter(i: number, id = who, both = false, reset = false, exact = null) {
+  const old = view;
+  if (!exact) remember();
+  blend.begin(cam, reset || i === old ? 0.6 : 0.8);
+  if (document.pointerLockElement) document.exitPointerLock();
+  path = [];
+  resetPad();
+  keys.clear();
+  rig.stop();
+  const p = exact || (!reset && memory[i]);
+  home();
+  view = rig.mode = i;
+  who = id;
+  paired = both;
+  levelsIf(p?.floor ?? 0);
+  if (i === 1) {
+    rig.lift = 0.84;
+    rig.theta = 0.05;
+    rig.el = 0.36;
+    rig.radius = 7.9 * Math.max(1, 0.77 / cam.aspect);
+    keepFocus = true;
+  }
+  if (i === 2) {
+    eye.set(4, 1.67, 6);
+    eyeLevel = 0;
+    yaw = pitch = 0;
+    cam.fov = 58;
+  }
+  if (i === 3) {
+    rig.center.set(0, 1.7, 0);
+    rig.radius = Math.min(340, Math.max(82, 99 / cam.aspect));
+    rig.el = 0.46;
+  }
+  if (i === 4) {
+    eye.set(-4, 9, 17);
+    yaw = -0.22;
+    pitch = -0.34;
+    cam.fov = 44;
+  }
+  if (
+    p &&
+    p.view === i &&
+    Array.isArray(p.center) &&
+    Array.isArray(p.eye) &&
+    [
+      ...p.center,
+      ...p.eye,
+      p.theta,
+      p.el,
+      p.radius,
+      p.lift,
+      p.yaw,
+      p.pitch,
+      p.fov,
+    ].every(Number.isFinite)
+  ) {
+    rig.center.fromArray(p.center);
+    rig.theta = p.theta;
+    rig.el = p.el;
+    rig.radius = p.radius;
+    rig.lift = p.lift;
+    eye.fromArray(p.eye);
+    eyeLevel = p.eyeLevel;
+    yaw = p.yaw;
+    pitch = p.pitch;
+    cam.fov = p.fov;
+    if (i === 2 && !travel.plan.clear(point(eye.x, eye.z, eyeLevel))) {
+      eye.set(4, 1.67, 6);
+      eyeLevel = 0;
+    }
+  }
+  if (i === 2) levelsIf(0);
+  cam.updateProjectionMatrix();
+  if (i === 1) rig.center.copy(folk[id].p.position).add(V(0, rig.lift, 0));
+  show(-1);
+  hint();
+}
+function hint(force = false) {
+  if (memory.noHelp && !force) return;
+  const key = "seen" + view + rig.device;
+  if (!force && memory[key]) return;
+  memory[key] = true;
+  const mobile = rig.device === "touch";
+  toast(
+    [
+      mobile ? "拖动平移 · 双指旋转或俯仰" : "拖动平移 · 右键环绕 · 滚轮缩放",
+      "环绕 " + names[who] + " · 双指上下调构图 · 双击空地退出",
+      mobile
+        ? "左下按住移动 · 滑动环顾 · 双击地面行走"
+        : "WASD 行走 · 拖动环顾 · 双击地面行走",
+      "拖动环绕 · 缩放看全庭",
+      mobile
+        ? "左下移动 · 滑动环顾 · 镜头菜单升降"
+        : "WASD 飞行 · Q/E 升降 · 拖动环顾",
+    ][view],
+  );
+}
+function selectAt(x, y, double) {
+  ray.setFromCamera(
+    new T.Vector2((x * 2) / innerWidth - 1, 1 - (y * 2) / innerHeight),
+    cam,
+  );
+  const hit = ray.intersectObjects(
+    folk.filter((a) => a.p.visible).map((a) => a.p),
+    true,
+  )[0];
+  if (hit) {
+    const id = folk.findIndex((a) => a.p.getObjectById(hit.object.id));
+    if (double) follow(id);
+    else {
+      who = id;
+      show(1);
+    }
+    return;
+  }
+  if (!double) return;
+  if (view === 1) return enter(0);
+  const q = rig.ground(
+    x,
+    y,
+    (view === 2 ? eyeLevel : floor === 2) ? 4.53 : 0.15,
+  );
+  if (!q) return;
+  if (view === 2) {
+    const dest = travel.plan.closest(point(q.x, q.z, eyeLevel), 1);
+    path =
+      (dest && travel.plan.path(point(eye.x, eye.z, eyeLevel), dest)) || [];
+    toast(path.length ? "开始步行 · 手动移动可取消" : "请选择可到达的地面");
+  } else if (view === 0) {
+    blend.begin(cam, 0.6);
+    rig.center.copy(q);
+    rig.radius = Math.min(rig.radius, 18);
+  }
+}
+function walk(dt) {
+  let x = +keys.has("d") - +keys.has("a") + joyX,
+    z = +keys.has("s") - +keys.has("w") + joyY;
+  const flight = view === 4;
+  yaw += (+keys.has("arrowleft") - +keys.has("arrowright")) * dt;
+  if (!flight) yaw += (+keys.has("q") - +keys.has("e")) * dt;
+  const delta = V(x, 0, z)
+    .clampLength(0, 1)
+    .applyAxisAngle(V(0, 1, 0), yaw)
+    .multiplyScalar(dt * (flight ? 8 : 3));
+  if (x || z) path = [];
+  if (flight) {
+    eye.add(delta);
+    eye.y = clamp(eye.y + (+keys.has("e") - +keys.has("q")) * dt * 6, 0.45, 65);
+    eye.x = clamp(eye.x, -53, 53);
+    eye.z = clamp(eye.z, -45, 45);
+  } else {
+    if (path.length) {
+      const p = path[0];
+      delta.set(p.x - eye.x, 0, p.z - eye.z).clampLength(0, dt * 3);
+    }
+    const before = eye.clone();
+    if (delta.lengthSq())
+      for (let k = 0; k < 4; k++)
+        for (const axis of ["x", "z"]) {
+          const step = travel.plan.step(
+            point(eye.x, eye.z, eyeLevel),
+            eye.x + (axis === "x" ? delta.x / 4 : 0),
+            eye.z + (axis === "z" ? delta.z / 4 : 0),
+          );
+          if (
+            !step ||
+            (!step.l &&
+              Math.abs(step.z + 5) < 0.54 &&
+              Math.abs(step.x - 4) < 1.33 &&
+              openness < 0.82)
+          )
+            continue;
+          eyeLevel = step.l;
+          eye.set(step.x, height(step) + 1.54, step.z);
+        }
+    if (path.length) {
+      if (Math.hypot(path[0].x - eye.x, path[0].z - eye.z) < 0.06) path.shift();
+      else if (dt > 0 && before.distanceTo(eye) < 0.0001) {
+        path = [];
+        toast("通道被阻挡，请检查门或家具");
+      }
+    }
+  }
+  cam.position.copy(eye);
+  cam.rotation.set(pitch, yaw, 0, "YXZ");
+  cam.updateMatrixWorld();
+}
+function renderRig(dt) {
+  rig.mode = view;
+  if (view === 2 || view === 4) walk(dt);
+  else {
+    if (!gestures.busy()) rig.coast(dt);
+    rig.theta += (+keys.has("e") - +keys.has("q")) * dt;
+    const x = +keys.has("d") - +keys.has("a"),
+      z = +keys.has("s") - +keys.has("w");
+    if (view === 0 && (x || z)) rig.pan(-x * dt * 350, -z * dt * 350);
+    if (view === 1) {
+      const u = folk[who].p.position.clone(),
+        other = folk[1 - who].p.position,
+        dist = other.distanceTo(u);
+      const w = travel.walkers[who];
+      if (paired) {
+        u.lerp(other, 0.5);
+        rig.radius = Math.max(
+          rig.radius,
+          ((dist + 2) * 2.4) / Math.min(1, cam.aspect),
+        );
+      }
+      levelsIf(
+        paired && Math.abs(other.y - folk[who].p.position.y) > 2
+          ? 2
+          : u.y > 3.1 || w.pos.l
+            ? 2
+            : wingAt(u.x, u.z, 1.4) >= 0 ||
+                covered(u.x, u.z) ||
+                (u.z < -0.5 && u.x > -9)
+              ? 1
+              : 0,
+      );
+      u.y += rig.lift - (w.active?.mode === "lie" ? 0.55 : 0);
+      rig.center.lerp(u, keepFocus ? 1 : 1 - Math.exp(-dt * 12));
+      keepFocus = false;
+    }
+    rig.draw();
+  }
+  blend.apply(cam);
+  const roots =
+    view === 1 || (view === 0 && rig.radius < 45)
+      ? [base, upper, walls, roof, eaves, garden, ...items]
+      : [];
+  cover.update(cam, rig.center, roots, dt, view);
+}
+
+window.addEventListener("pagehide", remember);
+document.addEventListener("mousemove", (e) => {
+  if (document.pointerLockElement === canvas && (view === 2 || view === 4))
+    rotate(e.movementX, e.movementY);
+});
 function rotate(dx, dy) {
   const o = rig.settings;
   dx *= o.x ? -1 : 1;
   dy *= o.y ? -1 : 1;
-  if (view === 2) {
+  if (view === 2 || view === 4) {
     yaw -= dx * 0.005 * o.rotate;
     pitch = clamp(pitch - dy * 0.005 * o.rotate, -1.45, 1.45);
   } else rig.rotate(-dx * 0.006, dy * 0.005);
 }
 function zoomAt(x, y, n) {
-  if (view === 2) {
+  if (view === 2 || view === 4) {
     cam.fov = clamp(cam.fov * Math.exp(n * rig.settings.zoom), 18, 85);
     cam.updateProjectionMatrix();
   } else rig.zoom(x, y, n);
@@ -1361,6 +1642,7 @@ const gestures = input(canvas, {
   begin(e) {
     rig.mode = view;
     rig.device = e.pointerType === "touch" ? "touch" : "mouse";
+    blend.seconds = 0;
     rig.stop();
   },
   drag(dx, dy, b) {
@@ -1368,12 +1650,20 @@ const gestures = input(canvas, {
       spin -= dx * 0.009;
       return;
     }
-    if ((view === 0 || view === 4) && b !== 2)
+    if (view === 0 && b !== 2)
       rig.pan(dx * (rig.settings.x ? -1 : 1), dy * (rig.settings.y ? -1 : 1));
     else rotate(dx, dy);
   },
   two(x, y, dx, dy, angle, scale) {
     if (onStage) return;
+    if (view === 1 && dy) {
+      rig.lift = clamp(
+        rig.lift + dy * 0.009 * (rig.settings.y ? -1 : 1),
+        -0.25,
+        2.2,
+      );
+      dy = 0;
+    }
     if (angle || dy) rotate(-angle / 0.006, dy);
     if (scale) zoomAt(x, y, scale);
     if (view === 0 && scale && dx) rig.pan(dx, 0);
@@ -1381,26 +1671,46 @@ const gestures = input(canvas, {
   zoom(x, y, n) {
     if (!onStage) {
       rig.mode = view;
+      blend.seconds = 0;
       zoomAt(x, y, n);
     }
   },
   tap(x, y, double) {
     if (onStage) return;
-    if (double && !editing && !placing) {
-      const q = rig.ground(x, y, floor === 2 ? 4.53 : 0.15);
-      if (q && view === 0) {
-        rig.center.copy(q);
-        rig.draw();
-      }
-      return;
-    }
+    if ((double || view === 2 || view === 4) && !editing && !placing)
+      return selectAt(x, y, double);
     singleTap({ clientX: x, clientY: y });
   },
-  hold() {},
-  stick() {
-    return false;
+  hold() {
+    if (joystick) pad.hidden = false;
   },
-  release() {},
+  stick(e, dx, dy, phase) {
+    if (phase === "end") {
+      resetPad();
+      return false;
+    }
+    if (onStage || e.pointerType !== "touch" || !(view === 2 || view === 4))
+      return false;
+    if (phase === "start") {
+      joystick =
+        e.clientX < innerWidth * 0.38 && e.clientY > innerHeight * 0.56;
+      pad.style.left = e.clientX + "px";
+      pad.style.top = e.clientY + "px";
+    }
+    if (!joystick) return false;
+    if (phase === "move") {
+      pad.hidden = false;
+      const r = Math.max(36, Math.hypot(dx, dy));
+      joyX = dx / r;
+      joyY = dy / r;
+      (pad.firstElementChild as HTMLElement).style.transform =
+        "translate(" + joyX * 30 + "px," + joyY * 30 + "px)";
+    }
+    return true;
+  },
+  release() {
+    resetPad();
+  },
 });
 function singleTap(e) {
   if (onStage || outdoors || view === 2) return;
@@ -1628,97 +1938,7 @@ function loop(now) {
     }
     flakes.geometry.attributes.position.needsUpdate = true;
   }
-  if (view === 1) {
-    let u = folk[who].p.position.clone();
-    let dist = folk[0].p.position.distanceTo(folk[1].p.position);
-    let joint =
-      paired &&
-      dist < 5 &&
-      Math.abs(folk[0].p.position.y - folk[1].p.position.y) < 1.5;
-    if (joint) u.lerp(folk[1 - who].p.position, 0.5);
-    let w = travel.walkers[who];
-    levelsIf(
-      u.y > 3.1 || w.pos.l
-        ? 2
-        : wingAt(u.x, u.z, 1.4) >= 0 ||
-            covered(u.x, u.z) ||
-            (u.z < -0.5 && u.x > -9)
-          ? 1
-          : 0,
-    );
-    let zoom = Math.max(1, (joint ? (dist + 1.9) / 3 : 0.77) / cam.aspect);
-    let offset = V(
-      0.38,
-      w.active?.mode === "lie" ? 6.7 : 3.31,
-      7.4,
-    ).multiplyScalar(zoom);
-    if (w.active?.mode === "type")
-      offset.set(2.2, 3.75, 6.7).multiplyScalar(zoom);
-    if (w.active?.key.startsWith("matcha"))
-      offset.set(1, 2.83, 7.7).multiplyScalar(zoom);
-    if (w.active?.key.startsWith("hinoki"))
-      offset.set(1.6, 3.37, 8.3).multiplyScalar(zoom);
-    if (w.active?.mode === "eat") {
-      const spin = w.blend * 2.91;
-      offset
-        .set(
-          7 * Math.sin(spin),
-          3.3 + 1.6 * Math.sin(w.blend * Math.PI),
-          7 * Math.cos(spin),
-        )
-        .multiplyScalar(zoom);
-    }
-    if (w.active?.key.startsWith("film"))
-      offset.set(0.5, 2.54, 6.5).multiplyScalar(zoom);
-    let target = u.clone().add(offset);
-    if (w.active?.key.startsWith("film")) u.z -= 1.05 * w.blend;
-    if (keepFocus) cam.position.copy(target);
-    else cam.position.lerp(target, Math.min(1, dt * 9));
-    keepFocus = false;
-    cam.lookAt(u.x, u.y + (w.active?.mode === "lie" ? 0.21 : 0.84), u.z);
-  } else if (view === 2) {
-    let x = +keys.has("d") - +keys.has("a"),
-      z = +keys.has("s") - +keys.has("w");
-    let delta = V(x, 0, z)
-      .applyAxisAngle(V(0, 1, 0), yaw)
-      .multiplyScalar(dt * 3);
-    for (let k = 0; k < 4; k++)
-      for (let axis of ["x", "z"]) {
-        const step = travel.plan.step(
-          point(eye.x, eye.z, eyeLevel),
-          eye.x + (axis === "x" ? delta.x / 4 : 0),
-          eye.z + (axis === "z" ? delta.z / 4 : 0),
-        );
-        if (
-          !step ||
-          (!step.l &&
-            Math.abs(step.z + 5) < 0.54 &&
-            Math.abs(step.x - 4) < 1.33 &&
-            openness < 0.82)
-        )
-          continue;
-        eyeLevel = step.l;
-        eye.set(step.x, height(step) + 1.54, step.z);
-      }
-    cam.position.copy(eye);
-    cam.rotation.set(pitch, yaw, 0, "YXZ");
-  } else if (view === 3) {
-    let d = Math.max(80, 99 / cam.aspect);
-    cam.position.set(
-      Math.sin(time * 0.12) * d,
-      d * 0.46,
-      Math.cos(time * 0.12) * d,
-    );
-    cam.lookAt(0, 1.7, 0);
-  } else {
-    rig.mode = view;
-    if (!gestures.busy()) rig.coast(dt);
-    const dx = +keys.has("d") - +keys.has("a"),
-      dz = +keys.has("s") - +keys.has("w");
-    if (dx || dz) rig.pan(-dx * dt * 350, -dz * dt * 350);
-    rig.theta += (+keys.has("e") - +keys.has("q")) * dt;
-    rig.draw();
-  }
+  renderRig(dt);
   details(travel, time, dt);
   westLight.intensity = lights[13].intensity;
   const focus =
@@ -1797,6 +2017,14 @@ async function init() {
     resize();
     island.enter(v, folk);
   };
+  const lastMode = memory[memory.last];
+  if (
+    lastMode &&
+    [0, 1, 2, 3, 4].includes(lastMode.view) &&
+    [0, 1].includes(lastMode.who) &&
+    !location.hash
+  )
+    enter(lastMode.view, lastMode.who, lastMode.paired, false, lastMode);
   if (location.hash.includes("studio")) openStage(-1);
   else if (location.hash.includes("island")) open.click();
   ready.length && Promise.all(ready).then(shadow);
@@ -1811,6 +2039,7 @@ async function init() {
       scenes,
       release,
       camera: {
+        walking: path.length,
         view,
         who,
         paired,
@@ -1958,9 +2187,7 @@ function perform(name, k) {
   let actor = folk[i];
   actor.clock = 0;
   actor.gesture = k;
-  home();
-  view = 1;
-  control.enabled = false;
+  follow(i);
   return true;
 }
 function openStage(i) {
