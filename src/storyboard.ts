@@ -220,14 +220,11 @@ export function storyboard(host: Host) {
       notify("未能读取文件");
     }
   };
-  function endRecording(atEnd = false) {
+  function endRecording() {
     if (!recording) return;
     recording = false;
     running = false;
-    // On slow hardware the playhead can reach the end before the recorder
-    // emits its first chunk. Drain as for a manual stop. Exits still stop now.
-    if (atEnd) host.clip.finishShortTake();
-    else host.clip.stop();
+    host.clip.stop();
     box.classList.remove("filming");
     focusClean(false);
     refresh();
@@ -358,7 +355,8 @@ export function storyboard(host: Host) {
       if (time >= duration(list)) {
         time = duration(list) - 1 / fps;
         running = false;
-        endRecording(true);
+        // Keep the controls locked until the recorder finishes the last frame.
+        if (recording) host.clip.finishShortTake({ includeNextFrame: true });
       }
     }
     dirty = false;
