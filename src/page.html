@@ -1,0 +1,67 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><title>栖庭 · Mochi & Pochi</title>
+<style>
+*{box-sizing:border-box}body{height:100dvh;margin:0;background:radial-gradient(ellipse at 48% 40%,#fff9e9,#dae4d9 76%,#c8d8d0);color:#203d35;font:14px "PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden;user-select:none}canvas{position:fixed;inset:0;touch-action:none}header,footer,aside,#info,#msg,#move{position:fixed;display:flex;align-items:center;gap:8px}header{top:max(22px,env(safe-area-inset-top));left:4%;right:4%;pointer-events:none}strong{font:700 29px serif;letter-spacing:4px}small{display:block;letter-spacing:2.5px;font:10px "PingFang SC","Microsoft YaHei",sans-serif;color:#55736a}#seal{background:#b34b37;padding:8px;border-radius:12px;color:#fff5dc}#time,footer,aside,#info,#msg,#move{box-shadow:0 6px 25px #243b3218;border:1px solid #ffffffb3;background:#fffdf5ee;border-radius:22px;padding:6px;backdrop-filter:blur(15px)}#time{margin-left:auto;padding:11px 16px;font-variant-numeric:tabular-nums;pointer-events:auto}button,input,select{font:inherit;color:inherit;border:0;border-radius:14px;padding:10px;background:#e8eee5;cursor:pointer;max-width:100%}button:hover,button.on{background:#214a3e;color:white}button:active{transform:scale(.96)}footer{bottom:max(20px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);gap:3px}footer button,aside button{background:none;white-space:nowrap;padding:10px 17px;font-size:13px}button svg{display:block;margin:0 auto 5px}aside{right:3%;top:42%;flex-direction:column;gap:0}aside button{padding:10px 12px}#info{display:block;right:calc(3% + 68px);top:13%;width:330px;max-width:92%;max-height:68%;overflow:auto;padding:20px}#info:empty,#msg:empty,#move:empty{display:none}#msg{bottom:120px;left:50%;transform:translateX(-50%);padding:10px 18px;width:max-content;max-width:94%;pointer-events:none}h2{font:700 21px serif;margin:4px 0 15px}#info button,#info input,#info select{margin:3px 2px}p{line-height:1.7;color:#54675e}#move{left:4%;bottom:135px;display:grid;grid-template-columns:repeat(3,40px);gap:1px}#move button{touch-action:none}#close{float:right;padding:3px 10px}hr{border:0;border-top:1px solid #d8dfd4}label{display:block;margin-top:9px}input[type=color]{padding:3px;vertical-align:middle;height:34px}body.night{background:radial-gradient(#61728b,#16283d);color:#fff}body.night #time,aside,footer,#info,#msg,#move{color:#203d35}body.night small{color:#dee1d8}
+@media(max-width:650px){footer{width:96%;justify-content:space-evenly;bottom:max(12px,env(safe-area-inset-bottom))}footer button{padding:9px 6px;font-size:12px}strong{font-size:23px}small{font-size:8px}aside{top:80px;flex-direction:row;padding:3px}aside button{padding:7px 10px;font-size:12px}#info{right:4%;width:92%;top:auto;bottom:105px;max-height:43%}#msg{bottom:101px;font-size:12px}#time{padding:9px 11px;font-size:12px}#seal{padding:6px}}
+</style><body><main></main><header><svg id="seal" width="45" height="45" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="14"/><path d="M3 18L14 7l14 12M5 22l9-9 11 11M9 26l8-8 7 7"/></svg><div><strong>栖庭</strong><small>LAKE HOUSE　3.3</small></div><button id="time"></button></header><aside></aside><div id="move"></div><div id="info"></div><div id="msg"></div><footer></footer><style>
+#stage{display:none}body.studio{background:radial-gradient(ellipse at 53% 40%,#fffefa,#ebe4db);color:#493936}
+.studio #stage{display:block;pointer-events:none;position:fixed;inset:0}
+.studio :is(aside,header,footer,#move,#msg,#info,#launch){display:none!important}
+#launch{position:fixed;top:92px;left:4%;background:#214a3e;color:white;font-weight:600;padding:10px 16px}
+#stage button{pointer-events:auto;border-radius:20px;color:#5d453a;padding:9px 15px;background:transparent;transition:.2s}
+#stage button.on,#stage button:hover,#stage #garden{background:#492f28;color:#fff9f1}
+#stage #garden{background:#304b43}
+#stage #top,#stage #bottom{position:absolute;left:0;width:100%;display:flex;align-items:center;gap:12px}
+#stage #top{justify-content:space-between;top:max(env(safe-area-inset-top),22px);padding:0 4%}
+#stage #bottom{bottom:max(env(safe-area-inset-bottom),18px);flex-direction:column;gap:5px}
+#cast,#actions,#tools{border:1px solid #fff9f3aa;border-radius:40px;box-shadow:0 4px 15px #674b3510;padding:4px;background:#fffdf8e6;pointer-events:auto;backdrop-filter:blur(12px)}
+#tools{background:transparent;border:0;box-shadow:none}
+#tools button{padding:6px 13px;font-size:13px}
+#stage h1{font:600 26px Georgia,serif;margin:0;letter-spacing:-1px}
+#stage span{color:#be716b}
+#stage small{letter-spacing:3px;font:600 10px sans-serif;color:#9f7662;margin:5px 0}
+#cast{position:absolute;left:50%;transform:translateX(-50%)}
+@media(max-width:830px){
+#stage #top{top:max(12px,env(safe-area-inset-top))}
+#cast{top:54px;white-space:nowrap}
+#stage h1{font-size:22px}#stage button{font-size:13px;padding:8px 11px}
+#actions{display:grid;grid-template-columns:repeat(5,1fr);border-radius:22px;width:min(96%,390px)}
+#stage #actions button{padding:9px 2px}
+#stage #actions button:first-child{border-radius:18px}
+#stage #bottom{bottom:max(12px,env(safe-area-inset-bottom))}
+#launch{top:132px}}
+@media(max-height:540px){#cast{top:0}#stage h1{font-size:17px}#stage small{display:none}#stage #bottom{bottom:2px}#actions{display:flex;width:auto}#stage #actions button{padding:5px 8px}#tools{position:absolute;right:6px;bottom:50px;display:grid}#stage #top{top:6px}}
+</style>
+<button id="launch">双人剧场</button><section id="stage">
+<div id="top"><div><h1>Mochi <span>&amp;</span> Pochi</h1><small>栖庭　/　双人剧场</small></div><div id="cast"></div><button id="garden" data-a="garden">进入庄园　↗</button></div>
+<div id="bottom"><div id="tools"></div><div id="actions"></div></div></section>
+<style>
+header strong,header small{text-shadow:0 0 8px #fff,0 0 5px #fff9}body.night header strong,body.night header small{text-shadow:0 0 5px #192433}#tour{position:fixed;top:25px;left:50%;transform:translateX(-50%);display:flex;justify-content:flex-start;gap:2px;background:#fffcf3eb;padding:5px;border-radius:24px;max-width:57%;overflow:auto;scrollbar-width:none;box-shadow:0 3px 22px #13271a19}
+#tour button{flex-shrink:0;background:none;font-size:13px;padding:8px 11px;border-radius:18px;color:#27463d}
+#tour button:hover,#tour button:focus{background:#284d40;color:white}
+.studio #tour{display:none}
+@media(max-width:950px){#tour{top:max(78px,calc(env(safe-area-inset-top) + 54px));max-width:95%;width:max-content}aside{top:134px!important}#launch{top:134px!important}}
+@media(max-height:530px){#tour{top:8px;max-width:45%}aside{top:72px!important}#launch{top:74px!important}}
+@media(max-width:650px) and (min-height:540px){#tour{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));width:95%;max-width:440px;border-radius:17px}#tour button{padding:5px 1px;font-size:11px}aside{top:max(150px,calc(env(safe-area-inset-top) + 127px))!important}#launch{top:max(150px,calc(env(safe-area-inset-top) + 127px))!important}#tour button:first-child{background:#285343;color:white}}</style><nav id="tour"></nav>
+<style>
+@media(max-width:650px) and (min-height:600px){#info:has(.subnav){max-height:min(60dvh,calc(100dvh - 298px));padding:15px 18px}#info:has(.subnav) h2{margin-bottom:10px}#info:has(.subnav) .subnav{margin-bottom:10px}#info:has(.subnav) .audioCard{padding:14px 18px}#info:has(.subnav) .audioCard h2{margin:12px 0 4px}#info:has(.subnav) .audioCard button{margin-top:10px}}
+#info .subnav{display:flex;border-radius:16px;background:#e8eae1;padding:2px;margin:0 0 16px}#info .subnav button{flex:1;margin:0;background:none;color:#47554d;border-radius:14px}#info .subnav button.on{background:white;box-shadow:0 2px 6px #21302613;color:#163b2c;font-weight:bold}
+#info .join,.counts{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#info .join button{border-radius:12px;margin:0;padding:12px 7px;text-align:center;color:#264338;background:#ede9dd}#info .join button:hover{color:#fff;background:#336257}
+#info .join button:first-child{background:#285143;color:white}#info .join button:nth-child(2){background:#f6ded0;color:#85452e}
+#info h3{font-size:14px;margin:16px 0 7px}#info p{font-size:13px;margin:7px 0 13px}
+.resident,.audioCard{padding:15px;border-radius:15px;margin:8px 0;background:#e6ece3}
+.resident:nth-child(2){background:#f7e4de}.resident div{margin-top:6px;color:#536457;font-size:12px}
+.need{display:grid;grid-template-columns:34px 1fr 24px;gap:8px;align-items:center}.need meter{width:100%}.need meter::-webkit-meter-optimum-value{background:#518570}.resident:nth-child(2) meter::-webkit-meter-optimum-value{background:#c8756d}
+.counts{font-size:12px;color:#476255;margin-bottom:12px}.audioCard{color:white;background:radial-gradient(circle at 80% 25%,#ffd69a 0 18px,transparent 19px),linear-gradient(165deg,transparent 58%,#396664 58.5% 74%,#204640 74.5%),linear-gradient(#24434d,#d7967a);padding:22px}.audioCard span,.audioCard div{font-size:11px;letter-spacing:1px}.audioCard h2{margin:18px 0 4px}#info .audioCard button{margin:18px 0 0;color:#1c493e;background:#fff9ec}#info #volume{padding:0;width:96%;accent-color:#285143}
+#daily{position:fixed;left:4%;top:145px;background:#fff9e9;color:#283b35;box-shadow:0 3px 13px #39342820;border:1px solid #fff8eb;letter-spacing:1px;padding:10px 14px;font-weight:600}
+body:has(#journey:not([hidden])) #msg{bottom:174px;z-index:5} #info{z-index:4} #msg{z-index:5} #daily:hover{background:#9e472c;color:#fff}
+#journey{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);padding:9px 16px;border-radius:14px;background:#fffff4ed;color:#234333;white-space:nowrap;box-shadow:0 4px 22px #29312b19;pointer-events:none}
+#journey span,#walkstatus span{display:inline-block;font-size:12px;margin:3px 8px}
+#walkstatus{padding:8px 0}#journey span+span b,#walkstatus span+span b{color:#b6506b}
+.studio #daily,.studio #journey{display:none}
+@media(max-width:950px){#daily{top:192px}}
+@media(max-width:650px){#daily{top:max(197px,calc(env(safe-area-inset-top) + 174px))}#journey{bottom:100px;white-space:normal;width:max-content;max-width:95%;padding:6px 8px}#journey span{display:block}}
+@media(max-height:530px){#daily{top:129px}}
+</style>
+<button id="daily" data-a="life">一起生活</button><div id="journey" hidden></div>
+<script>/*APP*/</script></body></html>

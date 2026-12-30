@@ -1,0 +1,53 @@
+# 栖庭 3.3 工程说明
+
+## 构建与运行
+
+使用 Node.js 24，在源码包根目录执行 npm ci，再执行 npm run build。build.cjs 用 TypeScript 检查代码，通过 esbuild 将 Three.js、Rapier 和应用打包。根目录 index.html 含贴图，dist/index.html 使用 dist/maps 和 dist/audio 相对路径。dist 的图标、manifest 和 sw.js 随源码分发，请保留。更换贴图时一同更新 sw.js 预缓存清单和版本键。
+
+## 场景与行为
+
+- src/layout.ts 定义三座独立建筑的入口朝向、轮廓、廊柱和碰撞体。src/pavilions.ts 生成木结构、屋瓦、格栅、陈设与水面。庭院地面标高约 0.14 米，三馆地板约 0.28 米。pavilionFront 和 galleryHigh 在室内剖面中隐藏，第一人称下恢复。
+- src/nav.ts 在东侧对廊外草地加权，角色可以随障碍改道。优先走廊并不保证全程在屋檐内。内汤和原露天池有独立锚点。水面波纹是网页着色器效果。座位最后一段由接近点插值入座。
+- 新活动 key 与位置名保存在 src/activities.ts。原来的活动顺序与地点顺序保持不变。追加 atelier、matcha、hinoki 三项，分别复用 Type、Tea、Soak。灯光和声音的区域 10 至 13 依次是工作室、茶室、温泉馆、庭院连廊。连廊东西两段共用一个开关。
+
+
+- src/estate.ts 生成主宅、西翼、桥、庭院、温泉、内置陈设及门。米为单位，Y 轴向上。首层与二层完成面标高 0.91 和 4.51。src/art.ts 提供场景组及可放置物品。
+- src/main.ts 负责界面、动画主循环、渲染与存档。src/stage.ts 单独处理双人剧场。src/cinema.ts 在入座后按 20 帧每秒的时间步更新山景画布，实际帧率取决于设备。动画及投影在本机生成。
+- src/nav.ts 将两层分别离散到 0.2 米网格。A* 支持八方向，禁止斜穿阻挡角。自放物件用旋转矩形近似，人物半径余量 0.43 米。主要坡道、桥、台阶用函数求高。两层通过主楼梯连接。改动固定结构时，同步更新 fixed、terrain、height、step 和物理碰撞体。
+- src/activities.ts 单独记录接近点、最终对位点、朝向和动作。src/travel.ts 为每位居民记录路径、当前动作、下一预订与进出过渡。二人预订失败会回滚。感应门开启不足时等待，改为常闭时重算。如果另一只挡路，先尝试绕开，长时间无法通行则停下。默认布局下 19 个内置互动点，另按自放物品生成。
+- src/plush.ts 处理表情、短绒、蒙皮和手脚适配。行走用位移驱动步态，按脚下高度单独调整脚部。打字、品茶与进食采用两节手臂求解。生活动作可烘焙为 GLB 动画，坐标、过渡、地面适配与避让由网页驱动。
+- src/physics.ts 首次抛球时初始化 Rapier，物理步长 1/60 秒。彩球为动态刚体，居民使用运动学胶囊，房屋及家具使用近似静态碰撞体。物理世界不负责居民寻路。
+- src/life.ts 管理生活推演、状态验证、旧档迁移。world/initial.json 定义两位居民与地点。3.3 保留此前 16 个地点的索引，在末尾追加 4 个地点。存档结构仍为 3，IndexedDB 名称为 QitingEstate3，不可用时尝试 localStorage。
+- muse-bridge/index.ts 暴露同页接口，read 返回深拷贝。接口主版本仍为 3，调用前可检查 typeof window.MuseBridge?.together。无云端账号和跨域消息监听。
+
+## 3.3 运行逻辑
+
+- src/routine.ts 驱动在线生活节奏、邀请优先级、共同活动计时、需求和房间状态。src/life.ts 的离线推演沿用简化的个人决策，不重放完整双人路线。离线不会补录双人回忆。
+- src/travel.ts 给相向跨楼层的路线安排先后次序。进入楼梯的一方优先，两个入口和楼梯保持畅通后另一位继续移动。自放家具封路或有人停在楼梯上时，可能需要人工让行。
+- src/home.ts 更新 14 区灯光、纸灯、茶汽、餐盘、织物与湖面萤火。src/plush.ts 的 glance 在网页里叠加双人视线和侧头。GLB 仍保留 14 段独立动画。
+- src/ambience.ts 在用户点按后建立 Web Audio 图。声音依据跟拍角色、第一人称位置或镜头目标估算所在区域。区间切换有增益渐变，脚步和键盘声使用相对距离和左右声像。音乐关闭时音轨继续静音循环。单页内嵌 MP3，部署版需保留 audio 目录。
+- 存档 version 字段和接口主版本仍为 3。当前槽位在 QitingEstate3 的 world 表中使用 201 至 203，备份使用 211 至 213。若键不存在，先读 3.2 的 101 至 103 或 111 至 113，再读 1 至 3 或 11 至 13。localStorage 回退使用相同数字偏移。六区或十区灯光扩展到十四区，六项回忆扩展到九项。新档不应导回旧版。
+- node evening.cjs 生成两张傍晚场景图。node routine-test.cjs 验证生活模式和楼梯调度。node roomtest.cjs 验证同源旧存档迁移和手机声音界面。
+
+## 角色动画
+
+模型原点在脚底，正面朝 +Z。两份 GLB 均含 Idle、Walk、Wave、Bow、Jump、Dance、Sleep、HighFive、Sit、Type、Eat、Lie、Soak、Tea。Walk 为原地循环，Sleep 是站立打瞌睡，Lie 是沿局部负 Z 方向躺卧。适配家具时将坐姿原点放在座面下约 0.18 米，躺卧原点放在床面上约 0.42 米，再根据家具高度微调。角色文件不带建筑。
+
+## 重新生成资源与验证
+
+浏览器脚本使用 playwright-core。设置 CHROME 环境变量指向 Chromium，Linux 默认 /usr/bin/chromium。先备份任何手工编辑的资产，以下生成命令会覆盖同名文件。
+
+| 命令 | 作用 |
+|---|---|
+| node render.cjs glb | 导出两份带动画的角色 GLB |
+| node export.cjs | 导出静态场景 assets/Estate.glb |
+| blender -b -t 3 -P blend.py | 导入静态庄园，添加相机和照明，保存 assets/Qiting.blend |
+| node garden-preview.cjs | 渲染三组双人场景、全园和廊下视角 |
+| node migration-test.cjs | 测试 v3.2 样例存档迁移与四个新镜头的声音区域 |
+| node duo-preview.cjs | 运行双人调度，再用固定相机渲染六张实景图 |
+| node preview.cjs | 渲染主宅全景 |
+| npm run check | 生活推演、路径与双人调度、物理、GLB 回读 |
+| npm run smoke | 手机宽度交互、WebAssembly、服务工作线程离线重载 |
+| npm test | 昼夜、近景、楼层、页面接口、放置与撤销回归 |
+
+网页从程序化模型构建。GLB 和 Blender 是独立导出，修改后不会回写到 TypeScript。网页中导出 GLB 时只包含当前可见内容。完整静态建筑请使用 assets/Estate.glb。
