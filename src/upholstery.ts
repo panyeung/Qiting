@@ -1,3 +1,4 @@
+import { surface } from "./pond-mirror";
 import * as T from "three";
 import { teabowl } from "./fur";
 import type { Walker } from "./travel";
@@ -281,10 +282,11 @@ export function waterSurface(mat: T.MeshStandardMaterial, thermal: boolean) {
   mat.roughness = thermal ? 0.17 : 0.21;
   mat.metalness = thermal ? 0.24 : 0.19;
   mat.envMapIntensity = 1.2;
-  mat.customProgramCacheKey = () => (thermal ? "spring2" : "lake3");
+  mat.customProgramCacheKey = () => (thermal ? "spring2" : "lake43");
   mat.onBeforeCompile = (s) => {
     s.uniforms.ticks = ticks;
     s.uniforms.baths = baths;
+    if (!thermal) Object.assign(s.uniforms, surface);
     s.uniforms.rain = rain;
     s.vertexShader =
       "varying vec3 lakePoint;\n" +
@@ -293,6 +295,9 @@ export function waterSurface(mat: T.MeshStandardMaterial, thermal: boolean) {
         "#include <begin_vertex>\nlakePoint=(modelMatrix*vec4(position,1.)).xyz;",
       );
     s.fragmentShader =
+      (thermal
+        ? ""
+        : "uniform sampler2D lakeImage;uniform mat4 lakeVP; uniform float lakeMix;\n") +
       "varying vec3 lakePoint; uniform vec4 baths[2];uniform float ticks,rain;\n" +
       s.fragmentShader
         .replace(
@@ -360,6 +365,16 @@ export function waterSurface(mat: T.MeshStandardMaterial, thermal: boolean) {
           : `
        vec3 vista=normalize(cameraPosition-lakePoint);
        float rim=pow(1.-clamp(dot(vista,wetN),0.,1.),5.);
+       if(lakeMix>.0 && lakePoint.y>.183){
+         vec4 projected=lakeVP*vec4(lakePoint,1.);
+         vec2 st=projected.xy/max(.001,projected.w)*.5+.5;
+         st+=slope*vec2(.088,.19)*(.5+.5*fine);
+         vec2 margin=min(st,1.-st);
+         float fade=smoothstep(0.,.035,min(margin.x,margin.y))*step(.001,projected.w);
+         vec3 mirror=texture2D(lakeImage,st).rgb;
+         outgoingLight=mix(outgoingLight*vec3(.68,.78,.84),mirror*vec3(.91,.98,1.),
+            fade*(.31+.57*rim+.13*(1.-vista.y)));
+       }
        float crest=smoothstep(.78,1.,.5+.23*a+.17*b+.15*c);
        outgoingLight*=vec3(1.)+vec3(.09,.18,.24)*rim+.09*crest*(1.-rain);
       `

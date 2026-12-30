@@ -1,3 +1,4 @@
+import { shafts } from "./shafts";
 import {
   WebGLRenderTarget,
   DepthTexture,
@@ -26,6 +27,7 @@ export class Lens {
     this.quad?.material.dispose();
     this.quad = undefined;
   }
+  roomLight = new Vector4(0, 0, 0, 0);
   focus = 9;
   blur = 0;
   ev = 0;
@@ -59,6 +61,9 @@ export class Lens {
             region: { value: this.region },
             focus: { value: 1 },
             blur: { value: 0 },
+            rayProject: { value: c.projectionMatrixInverse },
+            rayWorld: { value: c.matrixWorld },
+            roomLight: { value: this.roomLight },
             gain: { value: 1 },
             nearZ: { value: c.near },
             farZ: { value: c.far },
@@ -71,6 +76,7 @@ export class Lens {
  uniform sampler2D colorMap,depthMap;
  uniform vec2 size;uniform vec4 region;
  uniform float gain,focus,blur,nearZ,farZ,look,px;
+ ${shafts}
  float linearZ(vec2 st){
    return nearZ*farZ/(farZ-texture2D(depthMap,st).r*(farZ-nearZ));
  }
@@ -134,7 +140,7 @@ export class Lens {
      }
      vec2 xy=(region.xy+gl_FragCoord.xy)/region.zw-.5;
      c*=1.-.108*ao;
-     c+=haze*.018;
+     c+=haze*.018+gain*scattered(z);
      if(look<1.5){
        c*=vec3(1.03,1.018,.99);
        c=max(c-.006,vec3(0.));
@@ -166,6 +172,8 @@ export class Lens {
       );
     else this.region.set(0, 0, this.size.x, this.size.y);
     const u = (this.quad.material as ShaderMaterial).uniforms;
+    u.rayProject.value = c.projectionMatrixInverse;
+    u.rayWorld.value = c.matrixWorld;
     u.focus.value = this.focus;
     u.blur.value = photo ? this.blur : 0;
     u.gain.value = photo ? 2 ** this.ev : 1;
