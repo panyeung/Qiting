@@ -1,0 +1,30 @@
+const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
+;(async()=>{
+const b=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader']})
+try{
+const p=await b.newPage({viewport:{width:800,height:560},hasTouch:true})
+const errors=[]
+p.on('pageerror',e=>{console.error(e);errors.push(e.message)})
+p.setDefaultTimeout(60000)
+await p.goto('file://'+require('path').resolve(process.argv[2]||'index.html'))
+await p.waitForFunction(()=>window.MuseBridge?.read().camera)
+const state=()=>p.evaluate(()=>MuseBridge.read().camera)
+const click=(a,i=0)=>p.evaluate(([a,i])=>document.querySelector('[data-a="'+a+'"]'+(i==null?'':'[data-i="'+i+'"]')).click(),[a,i])
+const frame=()=>p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true)))))
+const start=await state()
+await p.mouse.move(385,260);await p.mouse.down();await p.mouse.move(470,260);await p.mouse.up()
+assert((await state()).target[0]<start.target[0])
+await p.mouse.wheel(0,-150);await frame()
+assert((await state()).radius<start.radius)
+const c=await p.context().newCDPSession(p)
+const touch=(type,...pts)=>c.send('Input.dispatchTouchEvent',{type,touchPoints:pts.map(([x,y],id)=>({x,y,id}))})
+const r=(await state()).radius
+await touch('touchStart',[310,245],[450,245])
+await touch('touchMove',[265,245],[510,245])
+await touch('touchEnd')
+await frame()
+assert((await state()).radius<r)
+console.log('pan, wheel and pinch passed')
+assert.deepEqual(errors,[])
+}finally{await b.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

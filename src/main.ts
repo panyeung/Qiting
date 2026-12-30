@@ -1,3 +1,5 @@
+import { Rig, save, read, clamp } from "./camera/rig";
+import { input } from "./camera/input";
 import { covered, wingAt } from "./layout";
 import { pavilionFront, galleryHigh } from "./estate";
 import { Soundscape } from "./ambience";
@@ -102,7 +104,10 @@ $("main").append(canvas);
 scene.add(world);
 const projectFilm = projection(base);
 const control = new OrbitControls(cam, canvas);
-control.enableDamping = true;
+control.disconnect();
+const rig = new Rig(cam, control.target);
+const release = "3.5.1";
+
 control.maxPolarAngle = 1.52;
 control.minDistance = 3;
 control.maxDistance = 430;
@@ -177,6 +182,8 @@ let yaw = 0,
   pitch = 0,
   keys = new Set<string>();
 function home() {
+  cam.fov = 25;
+  cam.updateProjectionMatrix();
   view = 0;
   paired = false;
   keepFocus = false;
@@ -190,6 +197,7 @@ function home() {
     )
     .add(control.target);
   control.update();
+  rig.sync();
   $("#move").innerHTML = "";
 }
 let island: ReturnType<typeof createIsland>,
@@ -706,7 +714,9 @@ function show(n) {
           "view",
           view,
         ) +
-        "<p>拖动旋转，双指平移或缩放。第一人称使用方向键或 WASD 移动，拖动环顾。</p><hr>空间聚焦<br>" +
+        "<p>拖动平移 · 右键环绕 · 双指捏合、旋转或上下滑动</p>" +
+        settingsMenu() +
+        "<hr>空间聚焦<br>" +
         choices(
           sites.map((q) => q.name),
           "focus",
@@ -937,6 +947,7 @@ function focus(i) {
     .copy(control.target)
     .add(V(2, 6, 10).multiplyScalar(Math.max(1, 0.87 / cam.aspect)));
   control.update();
+  rig.sync();
 }
 document.addEventListener("click", async (e) => {
   let el = (e.target as HTMLElement).closest("button");
@@ -1050,6 +1061,10 @@ document.addEventListener("click", async (e) => {
       toast(p.name + " · 欢迎回来！");
       show(-1);
       return;
+    case "defaults":
+      delete rig.options[rig.device + view];
+      save("settings", rig.options);
+      return show(0);
     case "view":
       home();
       view = i;
@@ -1059,6 +1074,7 @@ document.addEventListener("click", async (e) => {
           .set(30, 31.65, 30)
           .multiplyScalar(Math.max(1.1, 1.32 / cam.aspect));
         control.update();
+        rig.sync();
       }
       if (i === 2) {
         levels(0);
@@ -1283,25 +1299,111 @@ document.addEventListener("click", async (e) => {
   show(panel);
 });
 const ray = new T.Raycaster();
-let down, prev;
-canvas.onpointerdown = (e) => {
-  down = prev = [e.clientX, e.clientY];
-};
-canvas.onpointermove = (e) => {
-  if (onStage && prev) {
-    spin -= (e.clientX - prev[0]) * 0.009;
-    prev = [e.clientX, e.clientY];
-    return;
-  }
-  if (!prev || view !== 2) return;
-  yaw -= (e.clientX - prev[0]) * 0.005;
-  pitch = T.MathUtils.clamp(pitch - (e.clientY - prev[1]) * 0.005, -1.35, 1.35);
-  prev = [e.clientX, e.clientY];
-};
-canvas.onpointerup = (e) => {
-  prev = null;
+function settingsMenu() {
+  rig.mode = view;
+  const o = rig.settings;
+  return (
+    "<details><summary>操作偏好 · " +
+    (rig.device === "touch" ? "触屏" : "鼠标") +
+    "</summary>" +
+    ["x", "y"]
+      .map(
+        (k, i) =>
+          '<label><input type="checkbox" data-pref="' +
+          k +
+          '" ' +
+          (o[k] ? "checked" : "") +
+          ">反转 " +
+          k.toUpperCase() +
+          "</label>",
+      )
+      .join("") +
+    ["pan", "rotate", "zoom"]
+      .map(
+        (k, i) =>
+          '<label class="lensLine">' +
+          ["平移", "旋转", "缩放"][i] +
+          '<input type="range" data-pref="' +
+          k +
+          '" min=".2" max="2.5" step=".1" value="' +
+          Number(o[k]) +
+          '"></label>',
+      )
+      .join("") +
+    btn("恢复默认操作", "defaults") +
+    "</details>"
+  );
+}
+info.addEventListener("input", (e) => {
+  const t = e.target as HTMLInputElement,
+    k = t.dataset.pref;
+  if (!k) return;
+  rig.settings[k] = t.type === "checkbox" ? t.checked : Number(t.value);
+  save("settings", rig.options);
+});
+function rotate(dx, dy) {
+  const o = rig.settings;
+  dx *= o.x ? -1 : 1;
+  dy *= o.y ? -1 : 1;
+  if (view === 2) {
+    yaw -= dx * 0.005 * o.rotate;
+    pitch = clamp(pitch - dy * 0.005 * o.rotate, -1.45, 1.45);
+  } else rig.rotate(-dx * 0.006, dy * 0.005);
+}
+function zoomAt(x, y, n) {
+  if (view === 2) {
+    cam.fov = clamp(cam.fov * Math.exp(n * rig.settings.zoom), 18, 85);
+    cam.updateProjectionMatrix();
+  } else rig.zoom(x, y, n);
+}
+const gestures = input(canvas, {
+  enabled: () => !outdoors && !!travel,
+  begin(e) {
+    rig.mode = view;
+    rig.device = e.pointerType === "touch" ? "touch" : "mouse";
+    rig.stop();
+  },
+  drag(dx, dy, b) {
+    if (onStage) {
+      spin -= dx * 0.009;
+      return;
+    }
+    if ((view === 0 || view === 4) && b !== 2)
+      rig.pan(dx * (rig.settings.x ? -1 : 1), dy * (rig.settings.y ? -1 : 1));
+    else rotate(dx, dy);
+  },
+  two(x, y, dx, dy, angle, scale) {
+    if (onStage) return;
+    if (angle || dy) rotate(-angle / 0.006, dy);
+    if (scale) zoomAt(x, y, scale);
+    if (view === 0 && scale && dx) rig.pan(dx, 0);
+  },
+  zoom(x, y, n) {
+    if (!onStage) {
+      rig.mode = view;
+      zoomAt(x, y, n);
+    }
+  },
+  tap(x, y, double) {
+    if (onStage) return;
+    if (double && !editing && !placing) {
+      const q = rig.ground(x, y, floor === 2 ? 4.53 : 0.15);
+      if (q && view === 0) {
+        rig.center.copy(q);
+        rig.draw();
+      }
+      return;
+    }
+    singleTap({ clientX: x, clientY: y });
+  },
+  hold() {},
+  stick() {
+    return false;
+  },
+  release() {},
+});
+function singleTap(e) {
   if (onStage || outdoors || view === 2) return;
-  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
   ray.setFromCamera(
     new T.Vector2(
       (e.clientX / innerWidth) * 2 - 1,
@@ -1366,8 +1468,10 @@ canvas.onpointerup = (e) => {
       return;
     toast(names[who] + " · 前往选定位置");
   }
+}
+onkeydown = (e) => {
+  if (!(e.target instanceof HTMLInputElement)) keys.add(e.key.toLowerCase());
 };
-onkeydown = (e) => keys.add(e.key.toLowerCase());
 onkeyup = (e) => keys.delete(e.key.toLowerCase());
 onblur = () => keys.clear();
 $("#move").onpointerdown = (e) => {
@@ -1606,7 +1710,15 @@ function loop(now) {
       Math.cos(time * 0.12) * d,
     );
     cam.lookAt(0, 1.7, 0);
-  } else control.update();
+  } else {
+    rig.mode = view;
+    if (!gestures.busy()) rig.coast(dt);
+    const dx = +keys.has("d") - +keys.has("a"),
+      dz = +keys.has("s") - +keys.has("w");
+    if (dx || dz) rig.pan(-dx * dt * 350, -dz * dt * 350);
+    rig.theta += (+keys.has("e") - +keys.has("q")) * dt;
+    rig.draw();
+  }
   details(travel, time, dt);
   westLight.intensity = lights[13].intensity;
   const focus =
@@ -1697,7 +1809,18 @@ async function init() {
       source: "simulation",
       modes,
       scenes,
-      release: "3.4",
+      release,
+      camera: {
+        view,
+        who,
+        paired,
+        position: cam.position.toArray(),
+        target: rig.center.toArray(),
+        radius: rig.radius,
+        theta: rig.theta,
+        el: rig.el,
+        fov: cam.fov,
+      },
       island: outdoors ? island.read() : { active: false },
       audio: sound.state(),
       lighting: lights.map((l, i) => ({
@@ -1785,6 +1908,7 @@ function tour(i) {
       ),
     );
   control.update();
+  rig.sync();
 }
 
 $("#tour").innerHTML = [0, 12, 13, 14, 15, 5, 6, 10, 7, 8, 11, 4, 3, 9]

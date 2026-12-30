@@ -58,7 +58,7 @@ const { chromium } = require("playwright-core"),
     });
     console.log(extension);
     assert.deepEqual(extension, [
-      "3.4",
+      "3.5.1",
       19,
       ["atelier0", "atelier1"],
       ["matcha0", "matcha1"],
