@@ -5,10 +5,9 @@
   const note = document.getElementById("guardNote")!;
   const actions = document.getElementById("guardActions")!;
   const safe = location.hash.split(/[#+]/).includes("safe");
-  const hasViewport = () => innerWidth > 0 && innerHeight > 0;
-  const isMobile = () =>
-    matchMedia("(pointer:coarse)").matches ||
-    Math.min(screen.width, innerWidth) < 680;
+  // A one-pixel placeholder can round down to a zero-sized drawing buffer.
+  // Allow at least two samples per axis at the normal minimum scale (0.62).
+  const hasViewport = () => innerWidth >= 4 && innerHeight >= 4;
   let ready = false,
     failed = false;
   const show = (
@@ -86,21 +85,26 @@
   );
   (window as any).QitingBoot = {
     safe,
-    mobile: isMobile(),
+    mobile: false,
     hasViewport,
     start(run: () => void) {
-      if (hasViewport()) return run();
+      const launch = () => {
+        this.mobile =
+          matchMedia("(pointer:coarse)").matches ||
+          Math.min(screen.width, innerWidth) < 680;
+        run();
+      };
+      if (hasViewport()) return launch();
       // A host can preload the page in a collapsed iframe. Wait for layout
       // before choosing a graphics budget or creating the first camera.
       clearTimeout(watchdog);
-      const launch = () => {
+      const resume = () => {
         if (!hasViewport()) return;
-        window.removeEventListener("resize", launch);
-        this.mobile = isMobile();
+        window.removeEventListener("resize", resume);
         watchdog = window.setTimeout(timeout, 22000);
-        run();
+        launch();
       };
-      window.addEventListener("resize", launch);
+      window.addEventListener("resize", resume);
     },
     show,
     done() {

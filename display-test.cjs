@@ -38,6 +38,8 @@ async function embeddedViewport(browser) {
   assert.equal(await canvas.count(), 0, "defer WebGL until the host has a size");
   await resize(390, 0);
   assert.equal(await canvas.count(), 0);
+  await resize(1, 1);
+  assert.equal(await canvas.count(), 0, "ignore a one-pixel placeholder");
   await resize(390, 844);
   await frame.waitForFunction(() => window.MuseBridge?.read().graphics.ready);
   const before = await frame.evaluate(() => MuseBridge.read().graphics);
