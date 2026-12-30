@@ -1,4 +1,5 @@
 import { stops } from "./island-map";
+import { recordMemory } from "./chronicle";
 import type { State } from "./life";
 import type { Activity } from "./activities";
 
@@ -67,6 +68,7 @@ export function remember(
   if (activity < 0) return;
   const m = mind(v);
   m.diary.unshift({ at: m.elapsed, activity, who, away, furniture });
+  recordMemory(v, m.diary[0]);
   if (m.diary.length > 24) m.diary.pop();
   if (who >= 3) return;
   if (away && who === 2) m.lastAway.events++;

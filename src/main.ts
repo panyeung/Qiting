@@ -12,8 +12,13 @@ import { atmosphere } from "./seasons";
 import { commitReplacement, mountSync, writeWorld } from "./sync";
 import { mountCheckpoint } from "./checkpoint";
 import { probe } from "./radiance";
+import { local } from "./language";
+import { mountChronicle } from "./chronicle-panel";
+import { savePhoto } from "./photo-album";
 import { mindPanel } from "./mind-panel";
 import { Homecoming } from "./homecoming";
+import { openCalendar, hasPrivateDates, withoutPrivateDates } from "./chronicle";
+import { exportGarden } from "./garden-export";
 import { Director, styles, delays } from "./camera/director";
 import { Lens } from "./camera/lens";
 import { Transition, Occlusion } from "./camera/spatial";
@@ -427,14 +432,19 @@ function setScene(i: number) {
   climate();
   return true;
 }
-function dashboard() {
-  return (
-    '<div class="subnav">' +
-    choices(["活动", "日常", "声音", "心声"], "dailyTab", section) +
-    "</div>"
-  );
-}
+const language = "zh";
 let section = 0;
+function dashboard() {
+  return '<div class="subnav living-tabs">' +
+    choices(["活动","日常","声音","心声","回忆"], "dailyTab", section) + "</div>";
+}
+function persistLiving() {
+  if (!writable || readingSlot || replacing) {
+    toast("当前庭院未能保存，请先导出或重新读取");
+    return;
+  }
+  void store();
+}
 function dailySettings() {
   const r = v.routine;
   return (
@@ -504,14 +514,17 @@ function life() {
   panel = 7;
   info.scrollTop = 0;
   info.innerHTML =
-    '<button id="close" aria-label="关闭">×</button><h2>一起生活</h2>' +
+    '<button id="close" aria-label="关闭">×</button><h2>' +
+    local(language)("一起生活", "Life together", "ふたりの暮らし") + '</h2>' +
     dashboard() +
     [
       lifePanel,
       dailySettings,
       audioSettings,
       () => '<div id="mindPanel"></div>',
+      () => '<div id="chroniclePanel" class="gardenBook"></div>',
     ][section]();
+  if (section === 4) mountChronicle($("#chroniclePanel"), v, language, persistLiving, writable ? slot : null);
   if ($("#volume"))
     $("#volume").oninput = (e) => {
       v.routine.volume = +(e.target as HTMLInputElement).value;
@@ -654,6 +667,7 @@ async function replaceWorld(data: ReturnType<typeof start>) {
       throw Error("本机存档写入失败，未替换庭院。请先导出 JSON。");
     }
     v = next;
+    openCalendar(v, new Date(), false);
     refresh();
   } finally {
     replacing = false;
@@ -718,6 +732,7 @@ async function restore(id, backup = false) {
   slot = id;
   writable = true;
   v = data ?? start();
+  openCalendar(v, new Date(), data == null);
   let dt = (Date.now() - v.stamp) / 1000;
   if (dt >= 60 && v.speed && v.routine.mode !== 2) {
     simulate(v, dt);
@@ -1167,6 +1182,7 @@ document.addEventListener("click", async (e) => {
       section = 0;
       return life();
     case "dailyTab":
+      if (!Number.isInteger(i) || i < 0 || i > 4) return;
       section = i;
       return life();
     case "rhythm":
@@ -1601,7 +1617,7 @@ document.addEventListener("click", async (e) => {
       return restore(i + 1);
     case "export":
       store();
-      return download(JSON.stringify(v), "Qiting-" + slot + ".json");
+      return download(exportGarden(v), "Qiting-" + slot + ".json");
     case "import": {
       const selected = slot,
         saved = v;
@@ -1639,8 +1655,11 @@ document.addEventListener("click", async (e) => {
         await restore(slot, true);
       return;
     case "reset":
-      if (confirm("重置当前庭院？"))
-        await replaceWorld(start()).catch((error) => toast(error.message));
+      if (confirm("重置当前庭院？")) {
+        const fresh = start();
+        openCalendar(fresh, new Date(), true);
+        await replaceWorld(fresh).catch((error) => toast(error.message));
+      }
       return;
     default:
       return;
@@ -2118,6 +2137,7 @@ function snapshot(ultra = false) {
   // A click can arrive after a station change but before the next RAF. Update
   // weather, terrain LOD, proxy visibility and fog once, with the clock frozen.
   if (outdoors) island.frame(renderer, 0, lens);
+  const capturedSlot = writable && !readingSlot && !replacing ? slot : null;
   const out = document.createElement("canvas");
   const portrait = innerWidth < innerHeight;
   out.width = ultra ? (portrait ? 2160 : 3840) : canvas.width;
@@ -2194,9 +2214,12 @@ function snapshot(ultra = false) {
     out.toBlob((b) => {
       exporting = false;
       out.width = out.height = 1;
-      if (b)
-        download(b, (ultra ? "Qiting-4K-" : "Qiting-") + Date.now() + ".png");
-      else toast("浏览器未允许导出");
+      if (!b) return toast("浏览器未允许导出");
+      download(b, (ultra ? "Qiting-4K-" : "Qiting-") + Date.now() + ".png");
+      if (capturedSlot !== null) void savePhoto(capturedSlot, b).catch(() =>
+        toast(local(language)("原图已交给浏览器，缩略图未存入相册。请检查相册空间。",
+          "Photo sent to your browser. Check album space for the thumbnail.",
+          "写真はブラウザに渡しました。アルバムの空き容量を確認してください。")));
     });
   } catch {
     exporting = false;
@@ -2791,6 +2814,9 @@ function drawWorld(now: number) {
   let real = Math.min(10, Math.max(0, now - last) / 1000),
     dt = Math.min(0.12, real);
   last = now;
+  const date = new Date();
+  if (v.chronicle?.today !== date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate())
+    openCalendar(v, date, false);
   if (outdoors) {
     island.frame(renderer, real, lens);
     sound.update(travel, { x: 0, y: 1, z: 40 }, now / 1000);
@@ -3134,7 +3160,7 @@ async function init() {
   ready.length && Promise.all(ready).then(shadow);
   connect(
     () => ({
-      ...v,
+      ...(hasPrivateDates(v) ? withoutPrivateDates(v) : v),
       positions: folk.map((a) => a.p.position.toArray()),
       sites,
       kinds,

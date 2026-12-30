@@ -1,4 +1,6 @@
 import { defaults, safeRoutine } from "./routine";
+import { validHousehold, type Household } from "./household";
+import { validChronicle, type Chronicle } from "./chronicle";
 import { newMind, validMind } from "./mind";
 import { advanceAway } from "./mind-away";
 import { validVillage } from "./settlement";
@@ -46,7 +48,10 @@ export const jobs = [
     "楼梯",
     "屋顶",
   ];
-export function start() {
+export function start(): State {
+  return initialGarden();
+}
+function initialGarden() {
   let items: any[] = [];
   function add(k, x, z, l = 0, col = "#ae6941") {
     items.push({ k, x, z, l, col, a: 0, size: 1 });
@@ -82,7 +87,9 @@ export function start() {
     })),
   };
 }
-export type State = ReturnType<typeof start> & {
+export type State = ReturnType<typeof initialGarden> & {
+  chronicle?: Chronicle;
+  household?: Household;
   islandGarden?: number;
   settlement?: import("./settlement").Village;
 };
@@ -99,6 +106,8 @@ export function valid(v): v is State {
     v.lamps.length === 14 &&
     safeRoutine(v.routine) &&
     validMind(v.mind) &&
+    (v.household === undefined || validHousehold(v.household)) &&
+    (v.chronicle === undefined || validChronicle(v.chronicle)) &&
     (v.settlement === undefined || validVillage(v.settlement)) &&
     v.lamps.every((l) => idx(l, 2)) &&
     [0, 1, 3, 6].includes(v.speed) &&
