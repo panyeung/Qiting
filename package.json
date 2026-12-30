@@ -7,7 +7,7 @@
     "test": "node test.cjs",
     "build": "tsc && node build.cjs",
     "check": "node simulation.cjs && node navtest.cjs && node routine-test.cjs && node balltest.cjs && node verify.mjs",
-    "smoke": "node checks.cjs && node roomtest.cjs && node disttest.cjs"
+    "smoke": "node checks.cjs && node roomtest.cjs && node disttest.cjs && node storage-test.cjs"
   },
   "keywords": [],
   "author": "",

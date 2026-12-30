@@ -499,32 +499,64 @@ async function toss(i) {
     toast("当前环境无法加载物理模块");
   }
 }
+const STORAGE_TIMEOUT = 2000;
+function withTimeout<T>(task: Promise<T>, ms = STORAGE_TIMEOUT): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error("storage timeout")),
+      ms,
+    );
+    task.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
 function store(backup = false) {
-  if (travel && v === travel.v) travel.snapshot();
-  v.stamp = Date.now();
+  try {
+    if (travel && v === travel.v) travel.snapshot();
+    v.stamp = Date.now();
+  } catch {}
+  const key = 200 + slot + (backup ? 10 : 0);
   if (db) {
-    let t = db.transaction("world", "readwrite");
-    t.objectStore("world").put(v, 200 + slot + (backup ? 10 : 0));
-    t.onabort = () => toast("保存失败，请导出存档");
-  } else
     try {
-      localStorage.setItem(
-        "qitingEstate3" + (200 + slot + (backup ? 10 : 0)),
-        JSON.stringify(v),
-      );
-    } catch {
-      toast("请导出存档以保留进度");
-    }
+      const t = db.transaction("world", "readwrite");
+      t.objectStore("world").put(v, key);
+      t.onabort = t.onerror = () => toast("保存失败，请导出存档");
+      return;
+    } catch {}
+  }
+  try {
+    localStorage.setItem("qitingEstate3" + key, JSON.stringify(v));
+  } catch {
+    toast("请导出存档以保留进度");
+  }
 }
 async function restore(id, backup = false) {
   const key = id + (backup ? 10 : 0);
   async function readSlot(n: number): Promise<any> {
-    if (db)
-      return new Promise((res, rej) => {
-        const req = db.transaction("world").objectStore("world").get(n);
-        req.onsuccess = () => res(req.result);
-        req.onerror = () => rej(req.error);
-      });
+    if (db) {
+      try {
+        return await withTimeout(
+          new Promise((res, rej) => {
+            const req = db
+              .transaction("world")
+              .objectStore("world")
+              .get(n);
+            req.onsuccess = () => res(req.result);
+            req.onerror = () => rej(req.error);
+          }),
+        );
+      } catch {
+        // Fall through to localStorage when the IndexedDB read is unavailable.
+      }
+    }
     return JSON.parse(localStorage.getItem("qitingEstate3" + n) || "null");
   }
   let data;
@@ -533,7 +565,11 @@ async function restore(id, backup = false) {
     if (data == null) data = await readSlot(100 + key);
     if (data == null) data = await readSlot(key);
   } catch {
-    toast("读取存档失败，未加载此槽位");
+    if (!travel) {
+      v = start();
+      refresh();
+      toast("读取存档失败，已载入初始庭院");
+    } else toast("读取存档失败，未加载此槽位");
     return;
   }
   data = migrate(data);
@@ -1347,8 +1383,9 @@ let last = performance.now(),
   count = 0,
   time = 0;
 function loop(now) {
-  if (document.hidden) {
-    requestAnimationFrame(loop);
+  requestAnimationFrame(loop);
+  if (document.hidden || !travel) {
+    last = now;
     return;
   }
   let real = Math.min(10, (now - last) / 1000),
@@ -1368,7 +1405,6 @@ function loop(now) {
       solo,
     );
     renderer.render(theater.scene, theater.cam);
-    requestAnimationFrame(loop);
     return;
   }
   time += dt;
@@ -1593,21 +1629,35 @@ function loop(now) {
   pavilionFront.visible = galleryHigh.visible =
     view === 2 || (floor === 0 && view !== 1);
   renderer.render(scene, cam);
-  requestAnimationFrame(loop);
 }
 function levelsIf(n) {
   if (n !== floor) levels(n);
 }
 async function init() {
   try {
-    db = await new Promise((res, rej) => {
-      let req = indexedDB.open("QitingEstate3", 1);
-      req.onupgradeneeded = () => req.result.createObjectStore("world");
-      req.onsuccess = () => res(req.result);
-      req.onerror = rej;
-    });
+    db = await withTimeout(
+      new Promise<IDBDatabase>((res, rej) => {
+        const req = indexedDB.open("QitingEstate3", 1);
+        req.onupgradeneeded = () => req.result.createObjectStore("world");
+        req.onsuccess = () => res(req.result);
+        req.onerror = () => rej(req.error);
+        req.onblocked = () => rej(new Error("blocked"));
+      }),
+    );
   } catch {}
-  await restore(1);
+  try {
+    await restore(1);
+  } catch {
+    if (!travel) {
+      v = start();
+      refresh();
+      toast("读取存档失败，已载入初始庭院");
+    }
+  }
+  if (!travel) {
+    v = start();
+    refresh();
+  }
   if (location.hash.includes("studio")) openStage(-1);
   ready.length && Promise.all(ready).then(shadow);
   connect(
