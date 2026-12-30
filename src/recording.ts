@@ -14,15 +14,16 @@ export function recorder(
         )
       : undefined;
   let current: MediaRecorder | undefined;
+  const chunkMs = 500;
   let tick = 0,
     finalize = 0,
     stopping = false,
     received = false;
-  // Some encoders deliver no frame if stop() precedes their first chunk.
-  // During a short take request a frame and let the encoder drain first.
-  function finishShortTake() {
+  // A manual stop can use the chunks already received. At the end of a
+  // storyboard, the renderer is still about to draw the final pose.
+  function finishShortTake({ includeNextFrame = false } = {}) {
     if (!current || stopping) return;
-    if (received || current.state !== "recording") {
+    if ((received && !includeNextFrame) || current.state !== "recording") {
       stop();
       return;
     }
@@ -34,7 +35,9 @@ export function recorder(
     try {
       track?.requestFrame?.();
     } catch {}
-    finalize = window.setTimeout(stop, 2400);
+    // Allow one more timeslice to deliver the last image. A cold encoder
+    // gets the original longer deadline for its first nonempty chunk.
+    finalize = window.setTimeout(stop, received ? chunkMs : 2400);
   }
   function stop() {
     clearTimeout(finalize);
@@ -78,7 +81,7 @@ export function recorder(
           "Qiting-" + Date.now() + "." + ext,
         );
       };
-      rec.start(500);
+      rec.start(chunkMs);
       current = rec;
       const at = performance.now();
       button.hidden = false;
@@ -94,7 +97,7 @@ export function recorder(
       notify("此设备无法开始录制，请尝试其他浏览器");
     }
   }
-  button.onclick = finishShortTake;
+  button.onclick = () => finishShortTake();
   canvas.addEventListener("webglcontextlost", stop);
   window.addEventListener("resize", stop);
   document.addEventListener("visibilitychange", () => {

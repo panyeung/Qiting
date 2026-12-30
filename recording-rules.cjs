@@ -16,6 +16,7 @@ const timers = new Map(),
   messages = [];
 let trackStops = 0,
   requests = 0,
+  timeoutMs,
   current;
 const track = {
   stop() {
@@ -29,7 +30,8 @@ const stream = { getTracks: () => [track], getVideoTracks: () => [track] };
 canvas.captureStream = () => stream;
 doc.querySelector = () => button;
 windowStub.setInterval = () => 11;
-windowStub.setTimeout = (f) => {
+windowStub.setTimeout = (f, ms) => {
+  timeoutMs = ms;
   timers.set(1, f);
   return 1;
 };
@@ -98,7 +100,8 @@ console.log(
 // End of a storyboard can happen before the first MediaRecorder chunk.
 r.start();
 const pendingRequests = requests;
-r.finishShortTake();
+r.finishShortTake({ includeNextFrame: true });
+assert.equal(timeoutMs, 2400);
 assert.equal(r.active(), true);
 assert.equal(requests, pendingRequests + 1);
 current.push("");
@@ -108,3 +111,40 @@ assert.equal(r.active(), false);
 assert.equal(downloads.at(-1), 9);
 assert.equal(timers.size, 0);
 console.log("Automatic end waits for a nonempty chunk and releases the stream");
+
+// Previous chunks do not contain the pose that the renderer is about to draw.
+r.start();
+current.push("first");
+const beforeEnd = requests;
+r.finishShortTake({ includeNextFrame: true });
+assert.equal(current.state, "recording", "stopped before the last frame");
+assert.equal(requests, beforeEnd + 1);
+assert.equal(timeoutMs, 500);
+button.onclick();
+current.push("");
+assert(r.active());
+current.push("last");
+assert.equal(r.active(), false);
+assert.equal(downloads.at(-1), 9);
+assert.equal(timers.size, 0);
+
+// Some browsers only flush the final data when stopped.
+r.start();
+current.push("saved");
+r.finishShortTake({ includeNextFrame: true });
+timers.get(1)();
+assert.equal(r.active(), false);
+assert.equal(downloads.at(-1), 5);
+assert.equal(timers.size, 0);
+
+// Losing the canvas while the final frame is pending must still stop now.
+r.start();
+current.push("before loss");
+const stopsBeforeLoss = trackStops;
+r.finishShortTake({ includeNextFrame: true });
+canvas.dispatchEvent(new Event("webglcontextlost"));
+assert.equal(r.active(), false);
+assert.equal(trackStops, stopsBeforeLoss + 1);
+assert.equal(downloads.at(-1), 11);
+assert.equal(timers.size, 0);
+console.log("Storyboard end requests the last frame even after earlier chunks");
