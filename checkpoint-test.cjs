@@ -1,8 +1,11 @@
-// Run from the developer archive, with a clean isolated site and a real 3.7 checkpoint.
+// Exercise each real release on its own clean, isolated origin.
 const fs = require("node:fs");
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright-core");
-(async () => {
+const checkpoint = require("./ops/checkpoint.cjs");
+const current = require("./package.json").version;
+
+async function check(body, release) {
   const b = await chromium.launch({
     executablePath: process.env.CHROME || "/usr/bin/chromium",
     args: [
@@ -16,13 +19,14 @@ const { chromium } = require("playwright-core");
     p.setDefaultTimeout(100000);
     const errors = [];
     p.on("pageerror", (e) => errors.push(e.message));
-    let path = process.argv[2] || "../checkpoints/Qiting-v3.7.html";
+    // Exercise real startup and storage without waiting on GPU frame timing.
+    await p.addInitScript(() => { window.requestAnimationFrame = () => 0; });
     const url = "https://qiting.invalid/";
     await p.route("**/*", (r) =>
       r.request().url() === url
         ? r.fulfill({
             contentType: "text/html; charset=utf-8",
-            body: fs.readFileSync(path),
+            body,
           })
         : r.abort(),
     );
@@ -30,16 +34,15 @@ const { chromium } = require("playwright-core");
       await p.goto(url);
       await p.waitForFunction(
         () => window.MuseBridge?.read().people?.length === 2,
+        null,
+        { polling: 100 },
       );
     };
     await ready();
-    assert.equal(
-      await p.evaluate(() => MuseBridge.read().release),
-      process.argv[3] || "3.7.0",
-    );
+    assert.equal(await p.evaluate(() => MuseBridge.read().release), release);
     await p.goto("about:blank");
     // Modify a synthetic fixture on this origin without a running game auto-saving it.
-    path = "index.html";
+    body = fs.readFileSync("index.html");
     await p.route("https://qiting.invalid/seed", (r) =>
       r.fulfill({ contentType: "text/html", body: "<title>Test</title>" }),
     );
@@ -50,26 +53,33 @@ const { chromium } = require("playwright-core");
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
       });
+      const row = await new Promise((resolve, reject) => {
+        const read = db.transaction("world").objectStore("world").get(401);
+        read.onsuccess = () => resolve(read.result);
+        read.onerror = () => reject(read.error);
+      });
+      if (!row) throw Error("The checkpoint did not create IndexedDB slot 401");
       const tx = db.transaction("world", "readwrite"),
-        os = tx.objectStore("world"),
-        fetch = os.get(401);
-      let n;
-      fetch.onsuccess = () => {
-        const row = fetch.result;
-        n = row.items.length;
-        row.people[0].bond = 73;
-        row.islandGarden = 2;
-        row.routine.volume = 29;
-        os.put(row, 401);
-        os.put({ ...row, islandGarden: 1 }, 411);
-        os.put({ ...row, islandGarden: 3 }, 402);
-      };
+        os = tx.objectStore("world");
+      row.speed = 0;
+      row.people[0].bond = 73;
+      row.people[1].bond = 62;
+      row.islandGarden = 2;
+      row.routine.volume = 29;
+      row.items[0].col = "#126947";
+      os.put(row, 401);
+      const snapshot = { items: row.items, untouched: {} };
+      for (const key of [411, 402, 412, 403, 413]) {
+        const item = { ...row, hour: key % 100, islandGarden: key % 4 };
+        snapshot.untouched[key] = item;
+        os.put(item, key);
+      }
       await new Promise((resolve, reject) => {
         tx.oncomplete = resolve;
         tx.onabort = () => reject(tx.error);
       });
       db.close();
-      return n;
+      return snapshot;
     });
     await ready();
     const result = await p.evaluate(async () => {
@@ -85,29 +95,42 @@ const { chromium } = require("playwright-core");
           g.onsuccess = () => resolve(g.result);
           g.onerror = () => reject(g.error);
         });
-      const old = await read(411),
-        other = await read(402);
+      const untouched = {};
+      for (const key of [411, 402, 412, 403, 413]) untouched[key] = await read(key);
+      const saved = await read(401);
       db.close();
-      return [
-        s.release,
-        s.people[0].bond,
-        s.items.length,
-        s.islandGarden,
-        s.routine.volume,
-        old.islandGarden,
-        other.islandGarden,
-      ];
+      const fields = (v) => ({
+        people: v.people.map(({ name, bond }) => [name, bond]),
+        items: v.items,
+        garden: v.islandGarden,
+        volume: v.routine.volume,
+      });
+      return { release: s.release, live: fields(s), saved: fields(saved), untouched };
     });
-    assert.deepEqual(result, ["4.3.0", 73, seed, 2, 29, 1, 3]);
+    const expected = {
+      people: [["Mochi", 73], ["Pochi", 62]],
+      items: seed.items,
+      garden: 2,
+      volume: 29,
+    };
+    assert.equal(result.release, current);
+    assert.deepEqual(result.live, expected);
+    assert.deepEqual(result.saved, expected);
+    assert.deepEqual(result.untouched, seed.untouched);
     assert.deepEqual(errors, []);
     console.log(
-      "Same-origin " +
-        (process.argv[3] || "3.7.0") +
-        " → 4.3 world, settings, backup and adjacent slot OK",
+      `Same-origin ${release} → ${current}: residents, furniture, garden, volume and all six slots OK`,
     );
   } finally {
     await b.close();
   }
+}
+
+(async () => {
+  const [, , file, release = "3.7.0"] = process.argv;
+  if (file) return check(fs.readFileSync(file), release);
+  for (const version of ["3.7", "4.2"])
+    await check(checkpoint(version), version + ".0");
 })().catch((e) => {
   console.error(e);
   process.exitCode = 1;
