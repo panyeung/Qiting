@@ -138,6 +138,27 @@ const { pathToFileURL } = require("node:url");
       "Lightweight releases target, balanced restores reflection",
       balanced,
     );
+    for (const [enter, exit, area] of [
+      ["#launch", "#stage [data-a=garden]", "studio"],
+      ["#islandOpen", "#islandExit", "island"],
+    ]) {
+      const before = await lake();
+      assert(before.active);
+      await click(enter);
+      await frame();
+      assert.equal(await p.evaluate(() => MuseBridge.read().graphics.area), area);
+      const away = await lake();
+      console.log(area, away);
+      assert(!away.active && !away.width && !away.height);
+      assert.equal(away.frames, before.frames);
+      await click(exit);
+      await click("#time");
+      await click('[data-a=lakeside][data-i="0"]');
+      await frame();
+      const back = await lake();
+      assert(back.active && back.frames > before.frames);
+      assert.equal(Math.max(back.width, back.height), 448);
+    }
     assert.deepEqual(errors, []);
   } finally {
     await b.close();
