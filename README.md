@@ -39,6 +39,8 @@
 
 同一站点上的 3.6、3.7、3.8、4.0、4.1、4.2 和 4.3 共用三组存档及其备份。升级前请先在旧版「存档」中导出 JSON。更换网址或单页文件后，可从新版导入。回退时请使用原版导出的备份，在独立地址验证。
 
+点「存档 → 恢复修改前备份」会把当前庭院存为新的备份，再切换到上一个进度。想撤销这次恢复，再点一次即可。每个庭院只保留一份修改前备份，下一次修改家具、导入或重建庭院都可能更新它。想长期保留某个进度，请导出 JSON。写入失败时仍留在当前庭院。
+
 旧版《湖畔一日》独立短片按 3840 × 2160、每秒 24 帧渲染。渲染程序和复现步骤见 [docs/FILM.md](docs/FILM.md)。影片和剧照沿用 3.7 版，未包含在本次预览包中，网页不依赖它们。
 
 ## 挑一帧留作照片
@@ -72,7 +74,13 @@ npm run build
 npm run check
 ```
 
-设置环境变量 CHROME 指向 Chromium 后可继续运行 npm test、npm run smoke、npm run qa:lake、npm run qa:acting、npm run qa:film、npm run qa:display、npm run qa:seasons 和 npm run qa:preview。开发包另外提供 node checkpoint-test.cjs 和 node island-photo-test.cjs，分别在空白浏览器里用 3.7 原程序生成同源升级样例、测试刚进海岛立即拍照。软件渲染环境请逐项执行，避免同时启动多组 4K 拍摄。运行结果见 [TEST_REPORT.md](TEST_REPORT.md)。源码包附有可直接打开的 index.html。Muse 交接包只需使用 dist 目录。请将备份服务和个人存档保留在站点目录之外。
+设置环境变量 CHROME 指向 Chromium 后可继续运行 npm test、npm run smoke、npm run qa:lake、npm run qa:acting、npm run qa:film、npm run qa:display、npm run qa:seasons 和 npm run qa:preview。用 node island-photo-test.cjs 测试刚进海岛立即拍照。软件渲染环境请逐项执行，避免同时启动多组 4K 拍摄。运行结果见 [TEST_REPORT.md](TEST_REPORT.md)。源码包附有可直接打开的 index.html。Muse 交接包只需使用 dist 目录。请将备份服务和个人存档保留在站点目录之外。
+
+### 检查旧版存档
+
+构建当前版后，运行 `npm run qa:checkpoint`。脚本在两个独立的浏览器环境中分别启动 3.7 和 4.2，用合成数据检查同源升级。它会对照当前庭院在页面和 IndexedDB 中的居民、家具、花圃与音量，并逐项比较另外两座庭院和三份备份。此项测试暂停动画帧，仅检查启动和存档。
+
+脚本优先读取开发包内的 `../checkpoints/Qiting-v3.7.html` 和 `../checkpoints/Qiting-v4.2.html`。缺少单页时，使用 Git 和 tar 从本地提交 `5a12a13` 和 `9ff30cb` 临时构建相应版本，沿用已安装的依赖。浅克隆缺少这些提交时，可用完整克隆或直接指定旧版单页，例如 `node checkpoint-test.cjs ../checkpoints/Qiting-v4.2.html 4.2.0`。
 
 - [摄影与镜头](CAMERA.md) · [自由探索](ROAM.md) · [生活与离线规则](docs/MIND.md)
 - [角色与空间材质](docs/RESIDENTS.md) · [短片渲染](docs/FILM.md) · [可选个人备份](cloud/README.md)

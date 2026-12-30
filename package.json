@@ -11,6 +11,7 @@
     "qa:film": "node film-recovery-test.cjs && node film-export-test.cjs",
     "qa:seasons": "node storyboard-test.cjs && node sequence-clip.cjs",
     "qa:lake": "node scene43-test.cjs",
+    "qa:checkpoint": "node checkpoint-test.cjs",
     "qa:display": "node display-test.cjs && node clip-test.cjs",
     "smoke": "node checks.cjs && node roomtest.cjs && node disttest.cjs && node storage-test.cjs && node island-smoke.cjs",
     "qa:preview": "node migration-test.cjs && node upgrade-test.cjs && node stage-photo-test.cjs && node feature-smoke.cjs && node camera-walk.cjs && node camera-test.cjs",

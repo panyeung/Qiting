@@ -118,6 +118,27 @@ async function test() {
       assert.equal(JSON.parse(slots.get(primary)).people[1].bond,33);
       assert.equal(JSON.parse(slots.get(backup)).people[1].bond,74);
     }
+
+    // Restore protects live progress even if the second write fails.
+    const saved = JSON.stringify(world()), checkpoint = JSON.stringify(next);
+    slots.set(primary,saved);
+    slots.set(backup,checkpoint);
+    const garden = app(undefined,globalThis.localStorage,old);
+    garden.enable();
+    await garden.restore(1,true);
+    assert.equal(garden.read().inert,false);
+    if (broken) {
+      assert.equal(garden.read().v,old);
+      assert.equal(garden.read().refreshes,0);
+      assert.equal(slots.get(primary),saved);
+      assert.equal(slots.get(backup),checkpoint);
+    } else {
+      assert.equal(JSON.parse(slots.get(primary)).people[1].bond,33);
+      assert.equal(JSON.parse(slots.get(backup)).people[1].bond,74);
+      await garden.restore(1,true);
+      assert.equal(garden.read().v.people[1].bond,74);
+      assert.equal(JSON.parse(slots.get(backup)).people[1].bond,33);
+    }
   }
   // Switching slots must preserve progress even if quota is exceeded. Keep
   // the exact 76 (live) vs 20 (stored) regression, including retry and return.

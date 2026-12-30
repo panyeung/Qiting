@@ -48,6 +48,7 @@
 - src/radiance.ts 生成环境反射，seasons.ts 控制庭院表面及植被变化。fur.ts、plush.ts 和 upholstery.ts 提供角色外层、骨骼动作、陶器和织物。见 docs/RESIDENTS.md。手动与感应灯保留 14 区逻辑，实时渲染优先计算近处光源。
 - src/film.ts 将分镜按秒采样。剧场和 film.cjs 共用角色及独立湖景布景。摄影模式通过分块重绘输出高分辨率照片，不依赖视频文件。
 - src/sync.ts 对用户手动选择的个人 HTTPS 端点使用条件请求。默认不开启。替换存档前先校验并写备份。IndexedDB 通过同一事务提交主档与备份，写入时阻止自动保存重入。localStorage 降级路径见 replacement-test.cjs。服务配置见 cloud/README.md。
+- 恢复修改前备份也走 replaceWorld。读取并验证备份后，先快照当前庭院，再将两份状态写入当前版本的备份和主档。写入成功才刷新场景并清空编辑历史。恢复不推演离线时间，读取早期版本的备份时保留旧键。upgrade-test.cjs 覆盖写入失败、重试和再次恢复。
 
 ## 镜头
 
