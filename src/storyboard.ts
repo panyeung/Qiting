@@ -315,12 +315,12 @@ export function storyboard(host: Host) {
         break;
       case "video":
         if (host.clip.active()) return;
+        // A failed start reports its own error. Keep the current edit and pose.
+        host.clip.start();
+        if (!host.clip.active()) return;
         showEditor(false);
         time = 0;
         running = true;
-        invalidate();
-        host.clip.start();
-        if (!host.clip.active()) return notify("请使用支持录制的浏览器");
         started = performance.now();
         recording = true;
         box.classList.add("filming");

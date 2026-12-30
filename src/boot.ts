@@ -5,9 +5,9 @@
   const note = document.getElementById("guardNote")!;
   const actions = document.getElementById("guardActions")!;
   const safe = location.hash.split(/[#+]/).includes("safe");
-  const mobile =
-    matchMedia("(pointer:coarse)").matches ||
-    Math.min(screen.width, innerWidth) < 680;
+  // A one-pixel placeholder can round down to a zero-sized drawing buffer.
+  // Allow at least two samples per axis at the normal minimum scale (0.62).
+  const hasViewport = () => innerWidth >= 4 && innerHeight >= 4;
   let ready = false,
     failed = false;
   const show = (
@@ -54,14 +54,15 @@
       note.textContent = report;
     }
   };
-  const watchdog = setTimeout(() => {
+  const timeout = () => {
     if (!ready && !failed)
       show(
         "timeout",
         "还没看到庭院？",
         "可继续等待，或以较低的图形负载重新打开。",
       );
-  }, 22000);
+  };
+  let watchdog = window.setTimeout(timeout, 22000);
   window.addEventListener("error", () => {
     if (!ready && !failed)
       show(
@@ -84,7 +85,27 @@
   );
   (window as any).QitingBoot = {
     safe,
-    mobile,
+    mobile: false,
+    hasViewport,
+    start(run: () => void) {
+      const launch = () => {
+        this.mobile =
+          matchMedia("(pointer:coarse)").matches ||
+          Math.min(screen.width, innerWidth) < 680;
+        run();
+      };
+      if (hasViewport()) return launch();
+      // A host can preload the page in a collapsed iframe. Wait for layout
+      // before choosing a graphics budget or creating the first camera.
+      clearTimeout(watchdog);
+      const resume = () => {
+        if (!hasViewport()) return;
+        window.removeEventListener("resize", resume);
+        watchdog = window.setTimeout(timeout, 22000);
+        launch();
+      };
+      window.addEventListener("resize", resume);
+    },
     show,
     done() {
       ready = true;
