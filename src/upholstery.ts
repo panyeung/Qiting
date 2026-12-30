@@ -3,6 +3,7 @@ import { teabowl } from "./fur";
 import type { Walker } from "./travel";
 
 const ticks = { value: 0 },
+  rain = { value: 0 },
   breeze = { value: 1 };
 const seats = { value: [new T.Vector4(), new T.Vector4()] };
 const baths = { value: [new T.Vector4(), new T.Vector4()] };
@@ -119,6 +120,8 @@ export function surfaceFrame(
   weather = 0,
 ) {
   ticks.value = t;
+  rain.value +=
+    ((weather === 1 ? 1 : 0) - rain.value) * (1 - Math.exp(-3 * dt));
   breeze.value = weather === 1 ? 1.55 : weather === 2 ? 0.75 : 1;
   saucers.forEach((g, side) => {
     const use = walkers.find((w) => w.active?.key === "matcha" + side);
@@ -278,10 +281,11 @@ export function waterSurface(mat: T.MeshStandardMaterial, thermal: boolean) {
   mat.roughness = thermal ? 0.17 : 0.21;
   mat.metalness = thermal ? 0.24 : 0.19;
   mat.envMapIntensity = 1.2;
-  mat.customProgramCacheKey = () => (thermal ? "spring2" : "lake2");
+  mat.customProgramCacheKey = () => (thermal ? "spring2" : "lake3");
   mat.onBeforeCompile = (s) => {
     s.uniforms.ticks = ticks;
     s.uniforms.baths = baths;
+    s.uniforms.rain = rain;
     s.vertexShader =
       "varying vec3 lakePoint;\n" +
       s.vertexShader.replace(
@@ -289,7 +293,7 @@ export function waterSurface(mat: T.MeshStandardMaterial, thermal: boolean) {
         "#include <begin_vertex>\nlakePoint=(modelMatrix*vec4(position,1.)).xyz;",
       );
     s.fragmentShader =
-      "varying vec3 lakePoint; uniform vec4 baths[2];uniform float ticks;\n" +
+      "varying vec3 lakePoint; uniform vec4 baths[2];uniform float ticks,rain;\n" +
       s.fragmentShader
         .replace(
           "#include <normal_fragment_maps>",
@@ -312,7 +316,22 @@ export function waterSurface(mat: T.MeshStandardMaterial, thermal: boolean) {
         slope+=d/max(r,.01)*wave*.115*fall;
         diffuseColor.rgb*=1.+fall*(.21*wave-.24*exp(-r*r*2.7));
       }`
-          : ""
+          : `
+      // Ring radius stays within its cell. Filter distant ripples before shading.
+      float fine=1.-smoothstep(.025,.095,length(fwidth(pool)));
+      if(rain>.005 && fine>.001){
+        vec2 cell=pool*1.24;
+        vec2 key=floor(cell);
+        vec3 seed=fract(vec3(key.xyx)*vec3(.1031,.1030,.0973));
+        seed+=dot(seed,seed.yzx+33.33);
+        vec3 rnd=fract((seed.xxy+seed.yzz)*seed.zyx);
+        vec2 dr=fract(cell)-.5-.32*(rnd.xy-.5);
+        float r=length(dr);
+        float age=fract(t*(1.1+rnd.y*.6)+rnd.z);
+        float band=r-.32*age;
+        float ring=sin(band*105.)*exp(-420.*band*band)*(1.-age);
+        slope+=.13*rain*fine*ring*dr/max(r,.007);
+      }`
       }
       vec3 wetN=normalize(vec3(slope.x,1.,slope.y));
       if(dot(normal,mat3(viewMatrix)*vec3(0.,1.,0.))>.6) normal=normalize(mat3(viewMatrix)*wetN);`,
@@ -338,7 +357,12 @@ export function waterSurface(mat: T.MeshStandardMaterial, thermal: boolean) {
         float lit=dot(outgoingLight,vec3(.33,.49,.18));
         outgoingLight=mix(outgoingLight,tint*(.17+lit*1.24),mask*.42);
       }`
-          : ""
+          : `
+       vec3 vista=normalize(cameraPosition-lakePoint);
+       float rim=pow(1.-clamp(dot(vista,wetN),0.,1.),5.);
+       float crest=smoothstep(.78,1.,.5+.23*a+.17*b+.15*c);
+       outgoingLight*=vec3(1.)+vec3(.09,.18,.24)*rim+.09*crest*(1.-rain);
+      `
       }
       #include <opaque_fragment>`,
         );

@@ -13,8 +13,16 @@ for (const name of ["spring", "dusk"]) {
   fs.copyFileSync(file, "dist/audio/" + name + ".mp3");
   sound[name] = fs.readFileSync(file).toString("base64");
 }
+const boot = require("esbuild").buildSync({
+  entryPoints: ["src/boot.ts"],
+  bundle: true,
+  write: false,
+  minify: true,
+  target: "es2020",
+}).outputFiles[0].text;
 const page = fs
   .readFileSync("src/page.html", "utf8")
+  .replace("/*BOOT*/", () => boot)
   .replace("/*APP*/", () => js.replace(/<\/script/gi, "<\\/script"));
 for (let f of ["index.html", "dist/index.html"]) fs.writeFileSync(f, page);
 fs.writeFileSync(

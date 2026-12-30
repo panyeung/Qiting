@@ -1,3 +1,8 @@
+import { filmDialog } from "./film-dialog";
+import { storyboard } from "./storyboard";
+import { veranda } from "./veranda";
+import { recorder } from "./recording";
+import { boot, budget, displayController } from "./viewport";
 import { koi, steam } from "./craft";
 import { tableau, cuts, shotNames } from "./film";
 import { atmosphere } from "./seasons";
@@ -94,8 +99,7 @@ let timer,
   placing = false,
   editing = false,
   history = [],
-  future = [],
-  rate = 1;
+  future = [];
 function toast(t) {
   msg.textContent = t;
   clearTimeout(timer);
@@ -105,10 +109,15 @@ const scene = new T.Scene(),
   cam = new T.PerspectiveCamera(25, 1, 0.08, 420),
   renderer = new T.WebGLRenderer({
     alpha: true,
-    antialias: true,
+    antialias: !boot.mobile && !boot.safe,
+    powerPreference: boot.safe ? "low-power" : "default",
     preserveDrawingBuffer: true,
   });
 const canvas = renderer.domElement;
+const clip = recorder(canvas, download, (s) => {
+  if (board.active()) board.notify(s);
+  else toast(s);
+});
 $("main").append(canvas);
 scene.add(world);
 scene.environment = probe();
@@ -118,7 +127,7 @@ const projectFilm = projection(base);
 const control = new OrbitControls(cam, canvas);
 control.disconnect();
 const rig = new Rig(cam, control.target);
-const release = "3.7.0";
+const release = "4.2.0";
 
 control.maxPolarAngle = 1.52;
 control.minDistance = 3;
@@ -152,6 +161,13 @@ Object.assign(sun.shadow.camera, {
 sun.shadow.normalBias = 0.024;
 sun.shadow.bias = -0.00015;
 const shadow = () => (renderer.shadowMap.needsUpdate = true);
+const lens = new Lens();
+const display = displayController(renderer, lens, sun);
+canvas.addEventListener("webglcontextrestored", () => {
+  stillStamp = "";
+  shadow();
+  last = performance.now();
+});
 let pool = group(world),
   furn = group(world),
   folk = [],
@@ -239,13 +255,13 @@ function home() {
 }
 let island: ReturnType<typeof createIsland>,
   outdoors = false;
+let film: ReturnType<typeof filmDialog>;
 function resize() {
+  if (film?.busy()) return;
   cam.aspect = innerWidth / innerHeight;
   cam.updateProjectionMatrix();
-  renderer.setPixelRatio(
-    Math.max(0.68, Math.min(devicePixelRatio, outdoors ? 1.25 : 1.65) * rate),
-  );
-  renderer.setSize(innerWidth, innerHeight);
+  display.resize();
+  display.suspend();
   if (outdoors) island.resize();
   else if (!view && !travel) home();
 }
@@ -312,7 +328,7 @@ function actors() {
   physics?.clear();
   let old = folk;
   folk = v.people.map((p, i) => {
-    const a = old[i] || actor(i, innerWidth < 680 ? 0.5 : 0.94),
+    const a = old[i] || actor(i, boot.safe ? 0.38 : boot.mobile ? 0.5 : 0.94),
       q = travel.walkers[i].actual;
     world.add(a.p);
     a.p.rotation.y = 0;
@@ -727,7 +743,7 @@ function refresh() {
 }
 function download(data, name) {
   let a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([data]));
+  a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data]));
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 20000);
@@ -1286,13 +1302,47 @@ document.addEventListener("click", async (e) => {
       show(-1);
       hideUI(true);
       return;
+    case "quality":
+    case "meter": {
+      if (a === "quality" && clip.active())
+        return toast("请先停止录制再切换画质");
+      const top = info.scrollTop;
+      if (a === "quality") display.select(i);
+      else display.toggle();
+      show(0);
+      ($("#displayPanel") as HTMLDetailsElement).open = true;
+      info.scrollTop = top;
+      return;
+    }
+    case "report":
+      download(
+        new Blob([JSON.stringify({ release, ...display.report() }, null, 2)], {
+          type: "application/json",
+        }),
+        "Qiting-graphics.json",
+      );
+      return;
+    case "exitSafe":
+      return $("#guardRetry").click();
     case "filmLook":
       lens.look = i;
       save("look", i);
       return show(0);
+    case "clip":
+      if (clip.active()) clip.stop();
+      else if (!exporting && display.report().ready) {
+        show(-1);
+        clip.start();
+      } else toast("画面准备好后即可录制");
+      return;
+    case "autofocus":
+      automatic = !automatic;
+      if (automatic && !lens.blur) lens.blur = 2;
+      return show(0);
     case "photo":
       lens.enabled = !lens.enabled;
       if (lens.enabled) lens.focus = rig.radius;
+      else automatic = false;
       return show(0);
     case "ultra":
       return snapshot(true);
@@ -1845,7 +1895,6 @@ function direct(now, dt) {
   if (!pinned) rig.theta += director.speed * dt;
 }
 
-const lens = new Lens();
 const savedLook = read("look", 1);
 lens.look = [0, 1, 2].includes(savedLook) ? savedLook : 1;
 const marks = read("marks", []);
@@ -1923,6 +1972,7 @@ function controlsPanel() {
     btn(lens.enabled ? "关闭摄影" : "开启摄影", "photo") +
     (lens.enabled
       ? slider("焦距 mm", "mm", 10, 145, 1, cam.getFocalLength()) +
+        btn(automatic ? "自动追焦中" : "自动追焦", "autofocus", 0, automatic) +
         slider("焦点 m", "focus", 0.5, 160, 0.5, lens.focus) +
         slider("景深模糊", "blur", 0, 10, 0.25, lens.blur) +
         slider("曝光 EV", "ev", -2, 2, 0.1, lens.ev) +
@@ -1930,6 +1980,10 @@ function controlsPanel() {
         btn("4K 照片", "ultra")
       : "") +
     "</details>" +
+    (clip.available
+      ? btn(clip.active() ? "停止录制" : "录制画面 · 无声 30 秒", "clip")
+      : '<small class="clipNotice">此浏览器不支持录制画面</small>') +
+    display.panel() +
     '<details id="book"><summary>收藏机位 · ' +
     marks.length +
     '</summary><input id="markName" maxlength="32" placeholder="机位名称" aria-label="机位名称">' +
@@ -1973,6 +2027,14 @@ info.addEventListener("input", (e) => {
   const t = e.target as HTMLInputElement,
     k = t.dataset.lens;
   if (!k) return;
+  if (k === "focus") {
+    automatic = false;
+    const b = info.querySelector('[data-a="autofocus"]');
+    if (b) {
+      b.textContent = "自动追焦";
+      b.classList.remove("on");
+    }
+  }
   if (k === "mm") {
     cam.setFocalLength(+t.value);
     cam.updateProjectionMatrix();
@@ -1983,7 +2045,49 @@ function hideUI(yes: boolean) {
 }
 const homeCamera = cam,
   homeScene = scene;
+let exporting = false,
+  automatic = false;
+const projected = new T.Vector3();
+let subject = -1;
+function autofocus(dt: number) {
+  if (!lens.enabled || !automatic) return;
+  cam.updateMatrixWorld();
+  let best = Infinity,
+    depth = 0,
+    id = -1;
+  for (let i = 0; i < folk.length; i++) {
+    const p = folk[i].p;
+    if (!p.visible) continue;
+    projected.copy(p.position);
+    projected.y += 1.1;
+    projected.applyMatrix4(cam.matrixWorldInverse);
+    const z = -projected.z;
+    if (z < cam.near || z > cam.far) continue;
+    projected.applyMatrix4(cam.projectionMatrix);
+    if (Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1) continue;
+    const score =
+      projected.x ** 2 +
+      projected.y ** 2 -
+      (i === subject ? 0.07 : 0) -
+      (view === 1 && i === who ? 0.6 : 0);
+    if (score < best) {
+      best = score;
+      depth = z;
+      id = i;
+    }
+  }
+  subject = id;
+  if (id < 0) return;
+  lens.focus += (clamp(depth, 0.5, 160) - lens.focus) * (1 - Math.exp(-6 * dt));
+  if (panel !== 0) return;
+  const slider = info.querySelector<HTMLInputElement>('[data-lens="focus"]');
+  if (slider && document.activeElement !== slider)
+    slider.value = String(lens.focus);
+}
+
 function snapshot(ultra = false) {
+  if (clip.active()) return toast("请先停止录制，再拍照");
+  if (exporting || display.isLost()) return toast("请等待画面或上一张照片完成");
   const cam = outdoors ? island.camera : homeCamera;
   const scene = outdoors ? island.shotScene : homeScene;
   if (Math.abs(cam.aspect - innerWidth / innerHeight) > 0.0001) resize();
@@ -1996,6 +2100,7 @@ function snapshot(ultra = false) {
   out.height = ultra ? (portrait ? 3840 : 2160) : canvas.height;
   const ctx = out.getContext("2d"),
     night = document.body.classList.contains("night");
+  if (!ctx) return toast("照片内存不足，请关闭其他页面后重试");
   const sky = ctx.createRadialGradient(
     out.width * 0.5,
     out.height * 0.5,
@@ -2012,17 +2117,17 @@ function snapshot(ultra = false) {
     lens.render(renderer, scene, cam);
     ctx.drawImage(canvas, 0, 0);
   } else {
-    // Render six overlapping tiles rather than allocating a multisampled 4K buffer.
+    // Use 24 small tiles on mobile and 6 on desktop, with overlap for lens samples.
     const ratio = renderer.getPixelRatio(),
       old = renderer.getSize(new T.Vector2());
     const camera = cam.clone(),
-      w = portrait ? 1080 : 1280,
-      h = portrait ? 1280 : 1080,
+      w = (portrait ? 1080 : 1280) / (boot.mobile || !budget.tier ? 2 : 1),
+      h = (portrait ? 1280 : 1080) / (boot.mobile || !budget.tier ? 2 : 1),
       border = 24;
     const priorBlur = lens.blur;
+    if (!outdoors) for (const a of folk) a.surfaces.update(Infinity);
     try {
-      renderer.setPixelRatio(1);
-      renderer.setSize(w + 2 * border, h + 2 * border, false);
+      renderer.setDrawingBufferSize(w + 2 * border, h + 2 * border, 1);
       lens.blur = Math.min(22, (priorBlur * out.width) / (old.x * ratio));
       camera.aspect = out.width / out.height;
       if (camera.aspect < cam.aspect)
@@ -2052,15 +2157,25 @@ function snapshot(ultra = false) {
       return;
     } finally {
       lens.blur = priorBlur;
-      renderer.setPixelRatio(ratio);
-      renderer.setSize(old.x, old.y, false);
+      renderer.setDrawingBufferSize(old.x, old.y, ratio);
+      lens.release();
+      display.suspend();
+      last = performance.now();
     }
   }
-  out.toBlob((b) => {
-    if (b)
-      download(b, (ultra ? "Qiting-4K-" : "Qiting-") + Date.now() + ".png");
-    else toast("浏览器未允许导出");
-  });
+  exporting = true;
+  try {
+    out.toBlob((b) => {
+      exporting = false;
+      out.width = out.height = 1;
+      if (b)
+        download(b, (ultra ? "Qiting-4K-" : "Qiting-") + Date.now() + ".png");
+      else toast("浏览器未允许导出");
+    });
+  } catch {
+    exporting = false;
+    toast("照片无法导出，请稍后重试");
+  }
 }
 let longTimer,
   skipMenu = false;
@@ -2185,6 +2300,7 @@ function enter(i: number, id = who, both = false, reset = false, exact = null) {
     pitch = p.pitch;
     cam.fov = p.fov;
     if (exact && p.photo) {
+      automatic = false;
       lens.enabled = p.photo.enabled;
       lens.blur = p.photo.blur;
       lens.ev = p.photo.ev;
@@ -2389,7 +2505,8 @@ function zoomAt(x, y, n) {
   } else rig.zoom(x, y, n);
 }
 const gestures = input(canvas, {
-  enabled: () => !outdoors && !!travel && (!locked || onStage),
+  enabled: () =>
+    !outdoors && !!travel && !board.active() && (!locked || onStage),
   begin(e) {
     previousPose = pose();
     rig.mode = view;
@@ -2594,15 +2711,46 @@ let nextHud = 0,
   lastThought = "";
 let last = performance.now(),
   elapsed = 0,
-  count = 0,
   time = 0;
 function loop(now) {
   requestAnimationFrame(loop);
-  if (document.hidden || !travel || readingSlot || replacing) {
+  if (film?.busy() || document.hidden || !travel || readingSlot || replacing) {
     last = now;
     return;
   }
-  let real = Math.min(10, (now - last) / 1000),
+  const area = board.active()
+    ? "seasons"
+    : outdoors
+      ? "island"
+      : onStage
+        ? screening
+          ? "film"
+          : "studio"
+        : "home";
+  try {
+    if (
+      !display.begin(
+        now,
+        area,
+        (board.active() ? board.paused() : onStage && paused) || clip.active(),
+      )
+    ) {
+      last = now;
+      return;
+    }
+    drawWorld(now);
+    display.finish(now);
+  } catch (e) {
+    console.warn("Frame error", e instanceof Error ? e.message : "unknown");
+    renderer.setRenderTarget(null);
+    renderer.setScissorTest(false);
+    stillStamp = "";
+    display.recover("frame-error");
+    last = now;
+  }
+}
+function drawWorld(now: number) {
+  let real = Math.min(10, Math.max(0, now - last) / 1000),
     dt = Math.min(0.12, real);
   last = now;
   if (outdoors) {
@@ -2610,12 +2758,37 @@ function loop(now) {
     sound.update(travel, { x: 0, y: 1, z: 40 }, now / 1000);
     return;
   }
+  if (board.active()) {
+    const { list, time: at } = board.frame(real);
+    const stamp = "season/" + [at, canvas.width, canvas.height].join("/");
+    if (board.paused() && stamp === stillStamp && display.report().ready)
+      return;
+    stillStamp = stamp;
+    terrace.pose(
+      list,
+      at,
+      innerWidth / innerHeight,
+      !budget.tier,
+      budget.tier === 2,
+    );
+    // Off-axis preview keeps the subjects above the editing controls.
+    // Stills and recordings always use the full composition.
+    const lift = board.reframe();
+    if (lift) {
+      theater.cam.projectionMatrix.elements[9] -= lift;
+      theater.cam.projectionMatrixInverse
+        .copy(theater.cam.projectionMatrix)
+        .invert();
+    }
+    terrace.lens.render(renderer, theater.scene, theater.cam);
+    return;
+  }
   if (onStage && paused) {
     // A preserved backbuffer lets paused inspection use no new draw calls.
     const stamp = [stageClock, spin, zoom, canvas.width, canvas.height].join(
       "/",
     );
-    if (stamp === stillStamp) return;
+    if (stamp === stillStamp && display.report().ready) return;
     stillStamp = stamp;
   }
   if (onStage && screening) {
@@ -2659,21 +2832,8 @@ function loop(now) {
   }
   time += dt;
   elapsed += real;
-  count++;
   if (elapsed >= 4) {
-    const fps = count / elapsed,
-      goal = innerWidth < 680 ? 30 : 60;
-    if ((fps < goal * 0.8 && rate > 0.56) || (fps > goal * 0.96 && rate < 1)) {
-      rate = T.MathUtils.clamp(
-        rate + (fps > goal * 0.96 ? 0.055 : -0.11),
-        0.56,
-        1,
-      );
-      renderer.setPixelRatio(
-        Math.max(0.68, Math.min(devicePixelRatio, 1.65) * rate),
-      );
-    }
-    elapsed = count = 0;
+    elapsed = 0;
     climate();
     statusLine();
   }
@@ -2700,9 +2860,12 @@ function loop(now) {
       a.clock = 0;
     }
     a.clock += Math.min(real, 0.16);
+    a.follow.update(dt, w.heading, covered(u.x, u.z) ? 0 : v.weather);
     a.pose(
       k,
       k === 1 && a.gesture < 0 ? (w.stride / 0.78) % 1 : a.clock % lengths[k],
+      k === 1 ? T.MathUtils.smoothstep(a.clock, 0, 0.15) : 1,
+      true,
     );
     let co = Math.cos(w.heading),
       si = Math.sin(w.heading);
@@ -2831,6 +2994,13 @@ function loop(now) {
   for (let a of folk) a.p.visible = !(floor === 1 && a.p.position.y > 3.2);
   pavilionFront.visible = galleryHigh.visible =
     view === 2 || (floor === 0 && view !== 1);
+  for (const a of folk) {
+    const distance = Math.max(0.2, cam.position.distanceTo(a.p.position));
+    a.surfaces.update(
+      (canvas.height * cam.projectionMatrix.elements[5]) / distance,
+    );
+  }
+  autofocus(dt);
   lens.render(renderer, scene, cam);
 }
 function levelsIf(n) {
@@ -2894,7 +3064,9 @@ async function init() {
   )
     enter(lastMode.view, lastMode.who, lastMode.paired, false, lastMode);
   if (!lastMode && !location.hash) hint();
-  if (location.hash.includes("film")) {
+  ($("#movieDoor") as HTMLButtonElement).disabled = false;
+  if (location.hash.includes("seasons")) openMovie();
+  else if (location.hash.includes("film")) {
     openStage(-1);
     $("[data-a=reel]").click();
   } else if (location.hash.includes("studio")) openStage(-1);
@@ -2910,6 +3082,8 @@ async function init() {
       modes,
       scenes,
       release,
+      graphics: display.report(),
+      storyboard: board.read(),
       camera: {
         look: lens.look,
         director: director.active,
@@ -2929,7 +3103,10 @@ async function init() {
         theta: rig.theta,
         el: rig.el,
         fov: cam.fov,
+        recording: clip.active(),
         photo: {
+          automatic,
+          subject: automatic ? subject : -1,
           enabled: lens.enabled,
           blur: lens.blur,
           ev: lens.ev,
@@ -2966,8 +3143,23 @@ async function init() {
     if (!document.hidden) store();
   }, 15000);
   onpagehide = () => store();
+  // A history restoration can return with an evicted drawing buffer even when
+  // the window dimensions did not change and no visibility event followed.
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted || film.busy()) return;
+    last = performance.now();
+    stillStamp = "";
+    resize();
+    display.recheck();
+  });
   let hidden = 0;
   document.onvisibilitychange = () => {
+    if (!document.hidden) {
+      last = performance.now();
+      stillStamp = "";
+      display.recheck();
+    }
+    display.suspend();
     sound.hide(document.hidden);
     if (document.hidden) {
       hidden = Date.now();
@@ -3051,6 +3243,71 @@ $("#tour").innerHTML = [0, 12, 13, 14, 15, 5, 6, 10, 7, 8, 11, 4, 3, 9]
     ),
   )
   .join("");
+let terrace: ReturnType<typeof veranda>;
+film = filmDialog({
+  canvas,
+  mobile: boot.mobile || boot.safe,
+  download,
+  begin({ width, height }) {
+    if (display.isLost() || !board.active()) throw Error("display unavailable");
+    terrace.lens.release();
+    renderer.setDrawingBufferSize(width, height, 1);
+    if (canvas.width !== width || canvas.height !== height) throw Error("canvas size");
+  },
+  draw(list, seconds, { width, height }) {
+    const gl = renderer.getContext();
+    if (
+      gl.isContextLost() ||
+      gl.drawingBufferWidth !== width ||
+      gl.drawingBufferHeight !== height
+    ) throw Error("drawing buffer unavailable");
+    terrace.pose(
+      list, seconds, width / height, false,
+      Math.min(width, height) >= 720 && !boot.mobile,
+    );
+    terrace.lens.render(renderer, theater.scene, theater.cam);
+  },
+  restore() {
+    stillStamp = "";
+    last = performance.now();
+    if (display.isLost()) return;
+    renderer.setRenderTarget(null);
+    renderer.setScissorTest(false);
+    terrace.lens.release();
+    resize();
+    display.recheck();
+  },
+});
+const board = storyboard({
+  film: (list) => {
+    if (exporting || clip.active() || !display.report().ready)
+      return board.notify("请等待画面准备完成");
+    film.open(list);
+  },
+  clip,
+  download,
+  photo: stageStill,
+  invalidate: () => {
+    stillStamp = "";
+  },
+  exit: () => {
+    terrace.close();
+    document.body.classList.remove("editMovie");
+    $("#garden").click();
+  },
+});
+function openMovie() {
+  if (outdoors || clip.active() || exporting || !travel) return;
+  wake();
+  openStage(-1);
+  terrace ??= veranda(theater, boot.mobile || boot.safe);
+  terrace.set.visible = true;
+  lens.release();
+  document.body.classList.add("editMovie");
+  board.open();
+  display.suspend();
+}
+$("#movieDoor").onclick = openMovie;
 let story: ReturnType<typeof tableau>,
   screening = false;
 let onStage = false,
@@ -3145,9 +3402,12 @@ function filmTime(seconds: number) {
 // The film camera always uses the authored 16:9 composition. Studio portraits
 // follow the orientation of the screen. Re-render the exact pose only once.
 function stageStill() {
+  if (clip.active() || exporting || display.isLost()) return;
+  const seasonal = board.active(),
+    border = seasonal ? 24 : 0;
   const portrait = !screening && innerWidth < innerHeight;
-  const w = portrait ? 1080 : 1280,
-    h = portrait ? 1280 : 1080;
+  const w = (portrait ? 1080 : 1280) / (boot.mobile || !budget.tier ? 2 : 1),
+    h = (portrait ? 1280 : 1080) / (boot.mobile || !budget.tier ? 2 : 1);
   const out = document.createElement("canvas");
   out.width = portrait ? 2160 : 3840;
   out.height = portrait ? 3840 : 2160;
@@ -3157,19 +3417,31 @@ function stageStill() {
     clear = renderer.getClearColor(new T.Color()),
     alpha = renderer.getClearAlpha();
   const n = Math.min(1439, Math.floor(stageClock * 24 + 1e-6));
-  const title = screening
-    ? "Lakeside-" + String(n).padStart(4, "0")
-    : (names[solo] || "Duo") + "-" + Date.now();
+  const title = seasonal
+    ? "Seasons-" + Date.now()
+    : screening
+      ? "Lakeside-" + String(n).padStart(4, "0")
+      : (names[solo] || "Duo") + "-" + Date.now();
   const status = $("#stageStatus");
   const note = (msg: string) => {
+    if (seasonal) return board.notify(msg);
     status.textContent = msg;
   };
   try {
     if (!ctx) throw Error("canvas");
-    renderer.setPixelRatio(1);
-    renderer.setSize(w, h, false);
+    renderer.setDrawingBufferSize(w + 2 * border, h + 2 * border, 1);
     renderer.setClearColor(0x000000, 0);
-    if (screening) {
+    if (seasonal) {
+      const { list, time } = board.current();
+      terrace.pose(
+        list,
+        time,
+        out.width / out.height,
+        false,
+        budget.tier === 2,
+      );
+      terrace.lens.blur *= 2;
+    } else if (screening) {
       stageClock = n / 24;
       story.render(renderer, stageClock, 16, 9);
     } else {
@@ -3190,31 +3462,50 @@ function stageStill() {
     const camera = view.cam.clone();
     for (let y = 0; y < out.height; y += h)
       for (let x = 0; x < out.width; x += w) {
-        camera.setViewOffset(out.width, out.height, x, y, w, h);
-        renderer.render(view.scene, camera);
+        camera.setViewOffset(
+          out.width,
+          out.height,
+          x - border,
+          y - border,
+          w + border * 2,
+          h + border * 2,
+        );
+        if (seasonal) terrace.lens.render(renderer, view.scene, camera);
+        else renderer.render(view.scene, camera);
         if (renderer.getContext().isContextLost()) throw Error("context");
-        ctx.drawImage(canvas, x, y, w, h);
+        ctx.drawImage(canvas, border, border, w, h, x, y, w, h);
       }
     note("正在生成 4K 照片…");
+    exporting = true;
     out.toBlob((blob) => {
+      exporting = false;
+      out.width = out.height = 1;
       if (!blob) return note("未能生成照片，请关闭其他页面后重试");
       download(blob, "Qiting-" + title + ".png");
       note("");
     });
   } catch {
+    exporting = false;
     note("照片生成失败，请尝试释放设备内存");
   } finally {
+    if (seasonal) terrace.lens.release();
     renderer.setClearColor(clear, alpha);
-    renderer.setPixelRatio(ratio);
-    renderer.setSize(old.x, old.y, false);
+    renderer.setDrawingBufferSize(old.x, old.y, ratio);
+    stillStamp = "";
+    display.suspend();
     last = performance.now();
   }
 }
 function openStage(i) {
+  if (board.active()) {
+    board.close();
+    terrace.close();
+    document.body.classList.remove("editMovie");
+  }
   screening = false;
   document.body.classList.remove("screening");
   if (!theater) {
-    theater = studio(innerWidth < 600 ? 0.52 : 1.06);
+    theater = studio(boot.safe ? 0.36 : boot.mobile ? 0.52 : 1.06);
     theater.scene.environment = probe();
     theater.scene.environmentIntensity = 0.22;
   }
@@ -3291,7 +3582,8 @@ function drawStage() {
     btn("正面", "front") +
     btn("灯光 · " + rigNames[lightRig], "rigLight") +
     btn("4K 定格", "still") +
-    btn("湖畔一日 · 60 秒", "reel");
+    btn("湖畔一日 · 60 秒", "reel") +
+    btn("四季映画", "seasons");
 }
 $("#launch").onclick = () => openStage(-1);
 $("#stage").onclick = (e) => {
@@ -3300,6 +3592,8 @@ $("#stage").onclick = (e) => {
   if (!el) return;
   let i = Number(el.dataset.i);
   switch (el.dataset.a) {
+    case "seasons":
+      return openMovie();
     case "priorFrame":
     case "nextFrame": {
       const index =
@@ -3329,6 +3623,11 @@ $("#stage").onclick = (e) => {
       paused = false;
       break;
     case "garden":
+      if (board.active()) {
+        board.close();
+        terrace.close();
+        document.body.classList.remove("editMovie");
+      }
       screening = false;
       document.body.classList.remove("studio", "screening", "darkStudio");
       onStage = false;
@@ -3367,4 +3666,10 @@ $("#stage").onclick = (e) => {
   }
   drawStage();
 };
-init();
+init().catch(() =>
+  boot.show(
+    "init",
+    "庭院启动中断",
+    "请尝试轻量模式。原有存档不会被此操作清除。",
+  ),
+);

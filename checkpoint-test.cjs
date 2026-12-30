@@ -1,4 +1,4 @@
-// Run from the developer archive, with a clean isolated site and a real 3.6 checkpoint.
+// Run from the developer archive, with a clean isolated site and a real 3.7 checkpoint.
 const fs = require("node:fs");
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright-core");
@@ -16,7 +16,7 @@ const { chromium } = require("playwright-core");
     p.setDefaultTimeout(100000);
     const errors = [];
     p.on("pageerror", (e) => errors.push(e.message));
-    let path = process.argv[2] || "../checkpoints/Qiting-v3.6.html";
+    let path = process.argv[2] || "../checkpoints/Qiting-v3.7.html";
     const url = "https://qiting.invalid/";
     await p.route("**/*", (r) =>
       r.request().url() === url
@@ -35,7 +35,7 @@ const { chromium } = require("playwright-core");
     await ready();
     assert.equal(
       await p.evaluate(() => MuseBridge.read().release),
-      "3.6.0-preview.1",
+      process.argv[3] || "3.7.0",
     );
     await p.goto("about:blank");
     // Modify a synthetic fixture on this origin without a running game auto-saving it.
@@ -98,10 +98,12 @@ const { chromium } = require("playwright-core");
         other.islandGarden,
       ];
     });
-    assert.deepEqual(result, ["3.7.0", 73, seed, 2, 29, 1, 3]);
+    assert.deepEqual(result, ["4.2.0", 73, seed, 2, 29, 1, 3]);
     assert.deepEqual(errors, []);
     console.log(
-      "Same-origin 3.6 → 3.7 world, settings, backup and adjacent slot OK",
+      "Same-origin " +
+        (process.argv[3] || "3.7.0") +
+        " → 4.2 world, settings, backup and adjacent slot OK",
     );
   } finally {
     await b.close();

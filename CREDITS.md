@@ -18,3 +18,7 @@
 3.2 新增原创器乐《湖畔暮色》和泉水环境声，使用 OpenAI Sound 生成。网页使用经响度调整或截取的 MP3 版本。雨、风、脚步与键盘声由 Web Audio 在运行时合成。音频仅在用户选择开启后播放。
 
 3.7 使用本项目程序化制作的绒毛、木纹、织物、植被、湖水、天空和茶具。分镜、照明、镜头及动作均由本地三维场景渲染。短片复用随源工程提供的 dusk.mp3 与 spring.mp3，调整音量、循环与淡入淡出。片名字形使用本机 Noto Serif CJK Bold 输出，字库未随包分发。四组 Poly Haven 原始贴图仍是 1024 × 1024，部分细节来自可平铺小纹理与实时着色。
+
+4.1 影片封装使用未修改的 [Mediabunny 1.66.8](https://www.npmjs.com/package/mediabunny/v/1.66.8)，适用 Mozilla Public License 2.0。许可全文见 MEDIABUNNY-LICENSE.txt。[该版本源码包](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz) 中的 package/src 包含原始源码。网页使用浏览器提供的视频编码器。示例影片未添加声音。
+
+4.2《掌心流萤》沿用本项目的 Mochi、Pochi、湖畔木台及四季布景。萤火虫、光晕、动作与运镜由网页程序实时生成。演示影片无声。

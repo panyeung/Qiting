@@ -31,6 +31,10 @@ const { cos, sin, PI } = Math;
 const textures: Record<string, string> = (window as any).QitingMaps || {};
 const loader = new T.TextureLoader();
 export const ready: Promise<any>[] = [];
+// Bound concurrent image decodes on devices which retain the original
+// bitmap until after the resized source has reached the graphics driver.
+const lanes = [Promise.resolve(), Promise.resolve()];
+let slot = 0;
 function material(name, size, tint) {
   let m = new T.MeshStandardMaterial({ color: tint, roughness: 1 });
   for (let [key, suffix] of [
@@ -38,11 +42,23 @@ function material(name, size, tint) {
     ["normalMap", "nor_gl"],
     ["roughnessMap", "rough"],
   ]) {
+    const startup = (window as any).QitingBoot;
+    if (startup?.safe && key !== "map") continue;
     let file = name + "_" + suffix + ".jpg";
-    ready.push(
+    const load = () =>
       loader
         .loadAsync(textures[file] || "maps/" + file)
         .then((t) => {
+          if (startup?.mobile || startup?.safe) {
+            const layer = document.createElement("canvas");
+            layer.width = layer.height = startup.safe ? 256 : 512;
+            const ctx = layer.getContext("2d");
+            if (ctx) {
+              ctx.drawImage(t.image, 0, 0, layer.width, layer.height);
+              t.image = layer;
+              t.needsUpdate = true;
+            }
+          }
           t.wrapS = t.wrapT = T.RepeatWrapping;
           t.repeat.setScalar(1 / size);
           t.anisotropy = 4;
@@ -50,8 +66,11 @@ function material(name, size, tint) {
           m[key] = t;
           m.needsUpdate = true;
         })
-        .catch(() => console.warn("Missing material", file)),
-    );
+        .catch(() => console.warn("Missing material", file));
+    if (startup?.mobile || startup?.safe) {
+      const lane = slot++ % (startup.safe ? 1 : 2);
+      ready.push((lanes[lane] = lanes[lane].then(load)));
+    } else ready.push(load());
   }
   m.normalScale.setScalar(0.52);
   m.name = name;
