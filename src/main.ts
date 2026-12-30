@@ -71,6 +71,7 @@ const $ = (q: string) => document.querySelector<HTMLElement>(q)!,
 let timer,
   db: IDBDatabase,
   slot = 1,
+  canSave = false,
   v = start(),
   panel = -1,
   who = 0,
@@ -519,6 +520,7 @@ function withTimeout<T>(task: Promise<T>, ms = STORAGE_TIMEOUT): Promise<T> {
   });
 }
 function store(backup = false) {
+  if (!canSave) return;
   try {
     if (travel && v === travel.v) travel.snapshot();
     v.stamp = Date.now();
@@ -539,6 +541,7 @@ function store(backup = false) {
   }
 }
 async function restore(id, backup = false) {
+  let readFailed = false;
   const key = id + (backup ? 10 : 0);
   async function readSlot(n: number): Promise<any> {
     if (db) {
@@ -554,6 +557,7 @@ async function restore(id, backup = false) {
           }),
         );
       } catch {
+        readFailed = true;
         // Fall through to localStorage when the IndexedDB read is unavailable.
       }
     }
@@ -566,6 +570,17 @@ async function restore(id, backup = false) {
     if (data == null) data = await readSlot(key);
   } catch {
     if (!travel) {
+      canSave = false;
+      v = start();
+      refresh();
+      toast("读取存档失败，已载入初始庭院");
+    } else toast("读取存档失败，未加载此槽位");
+    return;
+  }
+  if (readFailed && data == null) {
+    if (!travel) {
+      canSave = false;
+      slot = id;
       v = start();
       refresh();
       toast("读取存档失败，已载入初始庭院");
@@ -576,6 +591,7 @@ async function restore(id, backup = false) {
   if (backup && !valid(data)) return toast("暂无备份");
   slot = id;
   v = valid(data) ? data : start();
+  canSave = !readFailed;
   let dt = (Date.now() - v.stamp) / 1000;
   if (dt >= 60 && !backup && v.speed && v.routine.mode !== 2) {
     for (let p of v.people) delete (p as any).location;
@@ -584,6 +600,7 @@ async function restore(id, backup = false) {
     toast(v.logs[0]);
   } else toast("拖动旋转 · 双指缩放 · 点选居民");
   refresh();
+  store();
 }
 function refresh() {
   history = [];
@@ -595,7 +612,6 @@ function refresh() {
   levels(0);
   climate();
   show(-1);
-  store();
 }
 function download(data, name) {
   let a = document.createElement("a");
@@ -1253,9 +1269,11 @@ document.addEventListener("click", async (e) => {
             return;
           if (!valid(data)) throw Error();
           if (confirm("替换当前世界？")) {
+            canSave = true;
             store(true);
             v = data;
             refresh();
+            store();
           }
         } catch {
           toast("无法读取或存档格式错误");
@@ -1269,9 +1287,11 @@ document.addEventListener("click", async (e) => {
       return;
     case "reset":
       if (confirm("重置当前庭院？")) {
+        canSave = true;
         store(true);
         v = start();
         refresh();
+        store();
       }
       return;
     default:
@@ -1649,12 +1669,14 @@ async function init() {
     await restore(1);
   } catch {
     if (!travel) {
+      canSave = false;
       v = start();
       refresh();
       toast("读取存档失败，已载入初始庭院");
     }
   }
   if (!travel) {
+    canSave = false;
     v = start();
     refresh();
   }
