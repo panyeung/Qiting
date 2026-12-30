@@ -196,7 +196,7 @@ export class Rhythm {
         this.credited = true;
         r.counts[current]++;
         r.last = current;
-        remember(v, 2, current, away);
+        remember(v, 2, current, away, ws);
         if (current !== 5) for (const p of people) p.bond = clamp(p.bond + 2);
         write("Mochi 和 Pochi · " + titles[current]);
       }
@@ -216,9 +216,11 @@ export class Rhythm {
       // matching invitation is in progress, and never credit the same seat twice.
       if (key && current < 0 && before < 6 && this.elapsed[i] >= 6) {
         const activity = kindOf(w.active), other = ws[1 - i];
-        if (key.startsWith("user") || key === "tea" ||
-            (other.target || other.active)?.key !== pairs[activity] + (1 - i))
-          remember(v, i, activity, away, key.startsWith("user"));
+        // Seat numbers can be swapped independently of the resident index.
+        const companion = pairs[activity] + (key.endsWith("0") ? "1" : "0");
+        const reserved = other.target || (!other.leaving && other.active);
+        if (key.startsWith("user") || key === "tea" || reserved?.key !== companion)
+          remember(v, i, activity, away, [w], key.startsWith("user"));
       }
       if (key && this.elapsed[i] >= 6) {
         const idx = Number(key.slice(-1));

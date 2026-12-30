@@ -60,16 +60,22 @@ export function kindOf(a: Activity) {
     a.place === 8 ? 6 : a.place === 0 ? 17 : a.place,
   );
 }
-export function remember(v: State, who: number, activity: number, away: boolean, furniture = false) {
+export function remember(
+  v: State, who: number, activity: number, away: boolean,
+  participants: readonly { i: number; manual: boolean }[] = [], furniture = false,
+) {
   if (activity < 0) return;
   const m = mind(v);
   m.diary.unshift({ at: m.elapsed, activity, who, away, furniture });
   if (m.diary.length > 24) m.diary.pop();
   if (who >= 3) return;
   if (away && who === 2) m.lastAway.events++;
-  m.habits.forEach((h, i) => {
-    if (who === 2 || i === who) h[activity] = Math.min(1000000, h[activity] + 1);
-  });
+  // A shared diary entry can contain both an assigned and a self-chosen seat.
+  for (const { i, manual } of participants) {
+    if (manual) continue;
+    const habits = m.habits[i];
+    habits[activity] = Math.min(1000000, habits[activity] + 1);
+  }
 }
 
 export function rememberWalk(v: State, place: string) {
@@ -118,7 +124,9 @@ export function thought(v: State, i: number, a?: Activity) {
 export function closeness(v: State) {
   return Math.min(...v.people.map(p => p.bond));
 }
-function weight(v: State, i: number, k: number, hour: number) {
+const soloComfort = [[0, 7], [2, 3]]; // Reading and tea for Mochi, movies and games for Pochi.
+const sharedComfort = [2, 3, 6];
+function weight(v: State, i: number, k: number, hour: number, comfort: number[]) {
   const m = mind(v), p = v.people[i], h = v.routine.hunger[i];
   if (k === 5) return p.energy < 22 ? 170 :
     (hour >= 22 || hour < 6) && p.energy < 64 ? 114 : p.energy < 36 ? 88 : -20;
@@ -128,7 +136,7 @@ function weight(v: State, i: number, k: number, hour: number) {
   // short-term penalty so both residents continue exploring other interests.
   let score = taste[i][k] + Math.min(17, 5 * Math.log2(1 + m.habits[i][k]));
   if (v.weather === 1 && k === 7 || v.weather === 2 && k === 8) score += 24;
-  if (p.fun < 42 && [2, 3, 6].includes(k)) score += 23;
+  if (p.fun < 42 && comfort.includes(k)) score += 23;
   if (p.energy < 45 && [4, 8].includes(k)) score += 26;
   const recent = m.diary.filter(e => e.who === i || e.who === 2).slice(0, 4);
   recent.forEach((e, n) => {
@@ -140,7 +148,8 @@ function weight(v: State, i: number, k: number, hour: number) {
 export function sharedChoice(v: State, hour: number) {
   const lead = v.routine.round % 2;
   const scores = interests.map((_, k) => {
-    const a = weight(v, lead, k, hour), b = weight(v, 1 - lead, k, hour);
+    const a = weight(v, lead, k, hour, sharedComfort);
+    const b = weight(v, 1 - lead, k, hour, sharedComfort);
     if (k === 1 || k === 5) return Math.max(a, b);
     const care = 0.25 + 0.0025 * closeness(v);
     return a * (1 - care) + b * care - (k === v.routine.last ? 35 : 0);
@@ -148,7 +157,7 @@ export function sharedChoice(v: State, hour: number) {
   return scores.indexOf(Math.max(...scores));
 }
 export function soloChoices(v: State, i: number, options: Activity[], hour: number) {
-  const scores = interests.map((_, k) => weight(v, i, k, hour));
+  const scores = interests.map((_, k) => weight(v, i, k, hour, soloComfort[i]));
   const justUsed = mind(v).diary.find(e => e.who === i || e.who === 2)?.furniture;
   return options
     .filter(a => a.key === "tea" || a.key.startsWith("user") || a.key.endsWith(String(i)))

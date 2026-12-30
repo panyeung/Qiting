@@ -69,5 +69,5 @@ export function mindPanel(v: State, travel: Travel) {
     <div>共同回忆 ${v.routine.counts.reduce((a,b) => a + b, m.walks)} 次　·　花圃 ${["待萌发", "发芽", "含苞", "盛开"][v.islandGarden || 0]}</div>
   </div>${portraits}${away}<h3>生活手记</h3>
   ${entries || "<p>两只安顿下来后，会在这里记下日常的小事。</p>"}
-  <p>手记按模拟时间记录。两只会记住常做的事，也会换换口味。</p>`;
+  <p>手记按模拟时间记录。你安排的活动也会留下回忆，只有它们自己的选择会影响喜好。</p>`;
 }

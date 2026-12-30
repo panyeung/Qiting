@@ -1,3 +1,4 @@
+import { version as release } from "../package.json";
 import { precipitation } from "./weather";
 import { lakeMirror } from "./pond-mirror";
 import { filmDialog } from "./film-dialog";
@@ -12,6 +13,7 @@ import { commitReplacement, mountSync, writeWorld } from "./sync";
 import { mountCheckpoint } from "./checkpoint";
 import { probe } from "./radiance";
 import { mindPanel } from "./mind-panel";
+import { Homecoming } from "./homecoming";
 import { Director, styles, delays } from "./camera/director";
 import { Lens } from "./camera/lens";
 import { Transition, Occlusion } from "./camera/spatial";
@@ -54,6 +56,7 @@ import {
 } from "./estate";
 import { actor, moves, lengths } from "./plush";
 import { studio } from "./stage";
+import { studioGlance } from "./studio-glance";
 import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
@@ -136,7 +139,6 @@ const projectFilm = projection(base);
 const control = new OrbitControls(cam, canvas);
 control.disconnect();
 const rig = new Rig(cam, control.target);
-const release = "4.3.0";
 
 control.maxPolarAngle = 1.52;
 control.minDistance = 3;
@@ -723,7 +725,7 @@ async function restore(id, backup = false) {
     toast(v.logs[0]);
   } else toast("拖动旋转 · 双指缩放 · 点选居民");
   // Do not expose a ready MuseBridge before slot creation has settled.
-  await refresh();
+  if (await refresh()) return dt;
 }
 function refresh() {
   history = [];
@@ -1779,6 +1781,14 @@ function wake() {
   blend.seconds = 0;
   rig.stop();
 }
+const homecoming = new Homecoming();
+function canWelcome() {
+  return writable && !readingSlot && !replacing && mode === 0 && panel < 0 &&
+    !placing && !editing && !locked && !pinned && !director.active &&
+    !outdoors && !onStage && !board.active() && !lens.enabled &&
+    !clip.active() && !exporting && !film.busy() &&
+    !folk.some(a => a.gesture >= 0);
+}
 for (const event of [
   "pointerdown",
   "keydown",
@@ -1795,6 +1805,9 @@ for (const event of [
         !(e as PointerEvent).movementY
       )
         return;
+      // Capture quiet modes before wake() and the recorder clear them on hide.
+      if (event === "visibilitychange" && document.hidden && travel)
+        homecoming.leave(canWelcome());
       const was = director.active;
       wake();
       if (
@@ -2760,6 +2773,11 @@ function loop(now) {
     }
     drawWorld(now);
     display.finish(now);
+    if (homecoming.pending && display.report().ready) {
+      const reply = homecoming.take(travel, canWelcome());
+      if (reply && !msg.firstElementChild && (!msg.textContent || msg.textContent === v.logs[0]))
+        toast(reply);
+    }
   } catch (e) {
     console.warn("Frame error", e instanceof Error ? e.message : "unknown");
     renderer.setRenderTarget(null);
@@ -2910,6 +2928,9 @@ function drawWorld(now: number) {
       const cycle = (travel.rhythm.jointTime + 11.2 - i * 0.55) % 12;
       const turn = cycle < 4 ? Math.pow(Math.sin((Math.PI * cycle) / 4), 2) : 0;
       a.glance((i ? -1 : 1) * (joint === 0 ? 1 : -1) * turn, cycle);
+    } else if (pairs[joint] === "atelier") {
+      const turn = studioGlance(travel, i, lens.enabled || clip.active() || exporting);
+      if (turn) a.glance(turn, travel.rhythm.jointTime);
     }
     if (a.gesture >= 0 && a.clock >= lengths[k]) a.gesture = -1;
     for (let f of a.fuzz)
@@ -3060,7 +3081,7 @@ async function init() {
   } catch {
     abandoned = true;
   }
-  await restore(1);
+  const firstAbsence = await restore(1);
   $("#islandShot").onclick = (e) => {
     e.stopPropagation();
     if (outdoors) snapshot(true);
@@ -3108,6 +3129,8 @@ async function init() {
     $("[data-a=reel]").click();
   } else if (location.hash.includes("studio")) openStage(-1);
   else if (location.hash.includes("island")) open.click();
+  if (typeof firstAbsence === "number" && !document.hidden)
+    homecoming.arrive(travel, firstAbsence, canWelcome());
   ready.length && Promise.all(ready).then(shadow);
   connect(
     () => ({
@@ -3200,19 +3223,21 @@ async function init() {
     display.suspend();
     sound.hide(document.hidden);
     if (document.hidden) {
-      hidden = Date.now();
+      hidden ||= Date.now();
       store();
     } else if (hidden) {
+      const awaySeconds = (Date.now() - hidden) / 1000;
       if (
         !outdoors &&
-        Date.now() - hidden > 60000 &&
+        awaySeconds > 60 &&
         v.speed &&
         v.routine.mode !== 2
       ) {
-        simulate(v, (Date.now() - hidden) / 1000);
+        simulate(v, awaySeconds);
 
         actors();
       }
+      homecoming.arrive(travel, awaySeconds, canWelcome());
       hidden = 0;
       last = performance.now();
     }

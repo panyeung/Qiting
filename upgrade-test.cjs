@@ -106,7 +106,7 @@ const old = require("./world/sample-v354.json");
     assert.deepEqual(result.legacyBackup, result.backup);
     assert.deepEqual(errors, []);
     console.log(
-      "3.5.4 to 4.3 passed: early save commit, old slot and backup untouched, furniture, garden, memories, quota failure and reversible restore",
+      "3.5.4 upgrade passed: early save commit, old slot and backup untouched, furniture, garden, memories, quota failure and reversible restore",
     );
   } finally {
     await b.close();
