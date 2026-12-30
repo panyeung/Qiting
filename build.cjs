@@ -1,6 +1,8 @@
 const fs = require("fs");
 const js = require("esbuild").buildSync({
   entryPoints: ["src/main.ts"],
+  banner: { js: "window.QitingBoot.start(() => {" },
+  footer: { js: "});" },
   bundle: true,
   write: false,
   minify: true,

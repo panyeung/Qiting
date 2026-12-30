@@ -46,6 +46,7 @@ export function displayController(
   }
   renderer.info.autoReset = false;
   function resize() {
+    if (!boot.hasViewport()) return;
     canvas.style.width = innerWidth + "px";
     canvas.style.height = innerHeight + "px";
     const ratio = budget.ratio(

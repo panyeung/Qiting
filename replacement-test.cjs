@@ -7,19 +7,31 @@ const source = fs.readFileSync("src/main.ts","utf8");
 const start = source.indexOf("const STORAGE_TIMEOUT =");
 const end = source.indexOf("function refresh()", start);
 assert(start >= 0 && end > start);
+const editStart = source.indexOf("function coversResident(");
+const editEnd = source.indexOf("function place(", editStart);
+assert(editStart >= 0 && editEnd > editStart);
 const fixture = `
 import {start, migrate, valid, simulate, log} from "./src/life";
 import {commitReplacement} from "./src/sync";
+import {inside, furnitureBoxes as movables} from "./src/nav";
 export {commitReplacement};
 export function app(db, localStorage, initial) {
   let v = initial, slot = 1, outdoors = false, refreshes = 0;
   const document = {body:{inert:false}};
-  const travel = {v,snapshot(){}};
+  const travel = {
+    v, snapshot(){}, safeLayout(){return true;},
+    walkers:[{pos:{x:-18,z:3,l:0}}],
+  };
+  let chosen = -1, history = [], future = [];
+  function changed(){}
+  function rebuild(){}
   const toast = () => {};
   function refresh(){ refreshes++; store(); }
   ${source.slice(start, end)}
+  ${source.slice(editStart, editEnd)}
   return {
     store, restore, replaceWorld, enable(){writable=true;},
+    edit, history, get future(){return future;},
     read:()=>({v,slot,refreshes,inert:document.body.inert}),
   };
 }
@@ -149,6 +161,27 @@ async function test() {
   await pending;
   assert.equal(attempts,5);
   assert.deepEqual(aborting.read(),{v:live,slot:1,refreshes:0,inert:false});
+
+  // Moving furniture onto a resident must not consume the last good backup.
+  const room = world(), prior = structuredClone(room.items);
+  const editing = app(undefined,local,room);
+  editing.enable();
+  assert(editing.edit(() => { room.items[0].x = -16; }));
+  assert.deepEqual(JSON.parse(slots.get(backup)).items,prior);
+  assert.deepEqual(JSON.parse(slots.get(primary)).items,room.items);
+  const savedBackup = slots.get(backup), savedMain = slots.get(primary);
+  const accepted = structuredClone(room.items);
+  editing.future.push(prior);
+  assert.equal(editing.edit(() => Object.assign(room.items[0],{x:-18,z:3})),false);
+  assert.deepEqual(room.items,accepted);
+  assert.equal(slots.get(backup),savedBackup,"rejected edit overwrote the backup");
+  assert.equal(slots.get(primary),savedMain);
+  assert.deepEqual(editing.history,[prior]);
+  assert.deepEqual(editing.future,[prior]);
+  assert(editing.edit(() => { room.items[0].x = -15; }));
+  assert.deepEqual(JSON.parse(slots.get(backup)).items,accepted);
+  assert.deepEqual(editing.future,[]);
+  console.log("Rejected furniture edit preserved both slots and undo/redo history.");
   console.log("Slot switch OK: quota, interrupted transaction, retry, read-only temporary world, and round trip.");
   console.log("Replacement OK: protected unread slot, aborted writes, timeout, quota, concurrent UI and pagehide, committed backup.");
 }

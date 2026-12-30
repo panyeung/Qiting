@@ -2,6 +2,72 @@ const { chromium } = require("playwright-core"),
   assert = require("node:assert/strict"),
   fs = require("node:fs");
 const { pathToFileURL } = require("node:url");
+
+async function embeddedViewport(browser) {
+  const host = await browser.newPage({ viewport: { width: 900, height: 860 } });
+  host.setDefaultTimeout(120000);
+  const errors = [];
+  host.on("pageerror", (e) => errors.push(e.message));
+  await host.route("http://localhost/host", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<iframe name="garden" src="/index.html" width="0" height="0"></iframe>',
+    }),
+  );
+  await host.route("http://localhost/index.html", (route) =>
+    route.fulfill({ path: "index.html" }),
+  );
+  await host.goto("http://localhost/host");
+  const frame = host.frame({ name: "garden" });
+  const iframe = host.locator("iframe");
+  const resize = async (width, height) => {
+    await iframe.evaluate(
+      (el, [w, h]) => {
+        el.width = w;
+        el.height = h;
+      },
+      [width, height],
+    );
+    await frame.waitForFunction(
+      ([w, h]) => innerWidth === w && innerHeight === h,
+      [width, height],
+      { polling: 100 },
+    );
+  };
+  const canvas = frame.locator("main canvas");
+  assert.equal(await canvas.count(), 0, "defer WebGL until the host has a size");
+  await resize(390, 0);
+  assert.equal(await canvas.count(), 0);
+  await resize(1, 1);
+  assert.equal(await canvas.count(), 0, "ignore a one-pixel placeholder");
+  await resize(390, 844);
+  await frame.waitForFunction(() => window.MuseBridge?.read().graphics.ready);
+  const before = await frame.evaluate(() => MuseBridge.read().graphics);
+  assert.equal(before.restores, 0);
+  assert.equal(before.profile, "auto");
+  assert(before.pixels[0] > 0 && before.pixels[0] < before.pixels[1]);
+  await iframe.screenshot({ path: "artifacts/display/embed-portrait.jpg" });
+  await resize(0, 844);
+  assert.deepEqual(
+    await canvas.evaluate((c) => [c.clientWidth, c.clientHeight]),
+    [390, 844],
+  );
+  await resize(844, 390);
+  await frame.waitForFunction(() => {
+    const { graphics } = MuseBridge.read();
+    return graphics.ready && graphics.pixels[0] > graphics.pixels[1];
+  });
+  const state = await frame.evaluate(() => MuseBridge.read());
+  assert(state.camera.position.every(Number.isFinite));
+  assert.equal(state.people.length, 2);
+  assert.equal(state.graphics.restores, 0);
+  assert.equal(await canvas.count(), 1);
+  await iframe.screenshot({ path: "artifacts/display/embed-landscape.jpg" });
+  assert.deepEqual(errors, []);
+  await host.close();
+  console.log("Zero-size embed, portrait startup and landscape resume OK");
+}
+
 (async () => {
   const b = await chromium.launch({
     executablePath: process.env.CHROME || "/usr/bin/chromium",
@@ -193,6 +259,8 @@ const { pathToFileURL } = require("node:url");
     );
     assert(await fail.locator("#guardRetry").isVisible());
     console.log("Unavailable GPU recovery screen OK");
+    await fail.close();
+    await embeddedViewport(b);
   } finally {
     await b.close();
   }

@@ -117,10 +117,15 @@ const scene = new T.Scene(),
     preserveDrawingBuffer: true,
   });
 const canvas = renderer.domElement;
-const clip = recorder(canvas, download, (s) => {
-  if (board.active()) board.notify(s);
-  else toast(s);
-});
+const clip = recorder(
+  canvas,
+  download,
+  (s) => {
+    if (board.active()) board.notify(s);
+    else toast(s);
+  },
+  () => board.active(),
+);
 $("main").append(canvas);
 scene.add(world);
 scene.environment = probe();
@@ -265,7 +270,7 @@ let island: ReturnType<typeof createIsland>,
   outdoors = false;
 let film: ReturnType<typeof filmDialog>;
 function resize() {
-  if (film?.busy()) return;
+  if (film?.busy() || !boot.hasViewport()) return;
   cam.aspect = innerWidth / innerHeight;
   cam.updateProjectionMatrix();
   display.resize();
@@ -610,7 +615,7 @@ function withTimeout<T>(task: Promise<T>, ms = STORAGE_TIMEOUT): Promise<T> {
 let writable = false,
   replacing = false,
   readingSlot = false;
-async function store(backup = false) {
+async function store(backupItems?: typeof v.items) {
   // A queued autosave of the old world must not undo a committed replacement.
   if (replacing) return false;
   let pending: IDBTransaction | undefined;
@@ -618,7 +623,8 @@ async function store(backup = false) {
     if (travel && v === travel.v) travel.snapshot();
     v.stamp = Date.now();
     if (!writable) return false;
-    const key = 400 + slot + (backup ? 10 : 0);
+    const key = 400 + slot + (backupItems ? 10 : 0);
+    const data = backupItems ? { ...v, items: backupItems } : v;
     if (db) {
       const t = db.transaction("world", "readwrite");
       pending = t;
@@ -641,14 +647,14 @@ async function store(backup = false) {
           reject(t.error);
         };
         try {
-          t.objectStore("world").put(v, key);
+          t.objectStore("world").put(data, key);
         } catch (error) {
           clearTimeout(timer);
           reject(error);
         }
       });
     } else {
-      localStorage.setItem("qitingEstate3" + key, JSON.stringify(v));
+      localStorage.setItem("qitingEstate3" + key, JSON.stringify(data));
     }
     return true;
   } catch {
@@ -1070,18 +1076,20 @@ function coversResident(layout) {
   );
 }
 function edit(fn) {
-  store(true);
-  history.push(structuredClone(v.items));
-  if (history.length > 35) history.shift();
-  future = [];
+  const before = structuredClone(v.items);
   fn();
   if (coversResident(v.items)) {
-    v.items = history.pop();
+    v.items = before;
     changed();
     chosen = -1;
     toast("角色正在这里，请换个位置");
     return false;
   }
+  // Only accepted edits may replace the last backup or discard redo history.
+  store(before);
+  history.push(before);
+  if (history.length > 35) history.shift();
+  future = [];
   rebuild();
   store();
   return true;
@@ -2736,7 +2744,14 @@ let last = performance.now(),
   time = 0;
 function loop(now) {
   requestAnimationFrame(loop);
-  if (film?.busy() || document.hidden || !travel || readingSlot || replacing) {
+  if (
+    film?.busy() ||
+    document.hidden ||
+    !boot.hasViewport() ||
+    !travel ||
+    readingSlot ||
+    replacing
+  ) {
     last = now;
     return;
   }

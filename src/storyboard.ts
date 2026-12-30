@@ -220,14 +220,11 @@ export function storyboard(host: Host) {
       notify("未能读取文件");
     }
   };
-  function endRecording(atEnd = false) {
+  function endRecording() {
     if (!recording) return;
     recording = false;
     running = false;
-    // On slow hardware the playhead can reach the end before the recorder
-    // emits its first chunk. Drain as for a manual stop. Exits still stop now.
-    if (atEnd) host.clip.finishShortTake();
-    else host.clip.stop();
+    host.clip.stop();
     box.classList.remove("filming");
     focusClean(false);
     refresh();
@@ -318,12 +315,12 @@ export function storyboard(host: Host) {
         break;
       case "video":
         if (host.clip.active()) return;
+        // A failed start reports its own error. Keep the current edit and pose.
+        host.clip.start();
+        if (!host.clip.active()) return;
         showEditor(false);
         time = 0;
         running = true;
-        invalidate();
-        host.clip.start();
-        if (!host.clip.active()) return notify("请使用支持录制的浏览器");
         started = performance.now();
         recording = true;
         box.classList.add("filming");
@@ -358,7 +355,8 @@ export function storyboard(host: Host) {
       if (time >= duration(list)) {
         time = duration(list) - 1 / fps;
         running = false;
-        endRecording(true);
+        // Keep the controls locked until the recorder finishes the last frame.
+        if (recording) host.clip.finishShortTake({ includeNextFrame: true });
       }
     }
     dirty = false;
