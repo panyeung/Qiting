@@ -83,7 +83,12 @@ export function mindPanel(v: State, travel: Travel, lang: Language = "zh") {
   const h = v.household;
   if (h) {
     news.push(say("Mochi 的花木和茶树", "Mochi’s flowers and tea", "Mochi の花とお茶") + " · " + h.growth + "/3");
-
+    if (h.plan === "gathering") {
+      const n = Math.max(0, 2 - h.stock.wood - h.shared.wood);
+      news.push(n ? say(`Pochi 还差 ${n} 块木料。`, `Pochi needs ${n} more ${n === 1 ? "piece" : "pieces"} of wood.`, `Pochi は木材があと ${n} 個必要です。`) :
+        say("Pochi 备齐材料了。", "Pochi has all the materials.", "Pochi の材料がそろいました。"));
+    }
+    if (h.plan === "wrapped") news.push(say("工作室里有一个包裹。", "A parcel is waiting in the studio.", "アトリエに包みがあります。"));
   }
   const total = v.routine.counts.reduce((a,b) => a + b, m.walks) + (v.companion?.quietTotal ?? 0);
   return `${style}<div class="m-friends">

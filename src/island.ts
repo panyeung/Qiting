@@ -5,6 +5,7 @@ import { landscape } from "./island-land";
 import { sights } from "./island-sights";
 import { length, trail, stops, wrap, seasons, elevation } from "./island-map";
 import { log, State } from "./life";
+import { pickIslandFlower } from "./household";
 import { settlement } from "./settlement";
 import { createRoam } from "./roam";
 import { Forest } from "./roam-nav";
@@ -290,8 +291,8 @@ export function createIsland(
         )
           return;
         if (v.islandGarden === 3) {
-          v.islandGarden = 0;
-          log(v, "Mochi 和 Pochi 在东坡花圃采了一束花。");
+          if (pickIslandFlower(v)) log(v, "东坡花圃采到的花已放进你的家园库存。");
+          else log(v, "花篮已满，这束花先留在东坡花圃。");
         } else {
           v.islandGarden = (v.islandGarden ?? 0) + 1;
           waterUntil = clock + 1.25;

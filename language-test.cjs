@@ -24,3 +24,11 @@ for(const [language,tea,game,art,hello] of [
 }
 assert.deepEqual(v,saved);
 console.log("Local dialogue OK: three languages, real activity, muted greeting, imported text ignored.");
+
+v.household = {...start().household, plan:"gathering", growth:2, stock:{wood:1},shared:{wood:0}};
+for (const [lang,word] of [["zh","还差 1 块木料"],["en","1 more piece"],["ja","あと 1 個"]]) {
+ const text=mindPanel(v,t,lang);
+ assert(text.includes("2/3"));
+ assert(text.includes(word));
+ assert(!/相框|frame|写真立て/i.test(text));
+}

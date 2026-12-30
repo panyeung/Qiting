@@ -79,3 +79,23 @@ const pc = seated(["pc0", "pc1"]);
 for (let n = 0; n < 19; n++) pc.tick(0.1);
 assert.deepEqual(sample(pc), [0, 0], "other typing seats keep their own animation");
 console.log("Studio OK: stagger, direction, typing pose, departure, pause, camera, reload.");
+
+const carrier=actor(1,.5);
+for(const phase of [0,.22,.55,.84]) {
+ carrier.pose(1,phase);
+ carrier.contact("carry",1,phase,()=>0,true);
+ const beam=carrier.p.getObjectByName("Pochi_Supplies");
+ assert(beam?.visible, "Pochi carries a plain piece of wood");
+ carrier.p.updateMatrixWorld(true);
+ const wrists=carrier.rig.filter(o=>o.name.includes("Paw"));
+ assert.equal(wrists.length,2);
+ for(const arm of wrists){
+   const hand=arm.localToWorld(arm.position.clone().set(0,-.28,0));
+   const point=beam.worldToLocal(hand);
+   assert(Math.abs(Math.abs(point.x)-.21)<.03);
+   assert(Math.abs(point.z)<.03 && Math.abs(point.y)<.09);
+ }
+}
+carrier.pose(0,0);
+carrier.contact("",0,0,()=>0,false);
+assert(!carrier.p.getObjectByName("Pochi_Supplies").visible);

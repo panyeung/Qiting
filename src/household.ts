@@ -98,11 +98,34 @@ export function validHousehold(value: unknown): boolean {
       h.plan === "given" && count(g.openedAt, h.step) && g.openedAt >= g.madeAt);
 }
 
+export function pickIslandFlower(v: State) {
+  if (v.islandGarden !== 3) return false;
+  const h = household(v);
+  if (h.player.flower === CAP) return false;
+  v.islandGarden = 0;
+  h.player.flower++;
+  return true;
+}
+export function declineHelp(h: Household) {
+  if (h.declined || h.plan !== "gathering") return false;
+  h.declined = true;
+  return true;
+}
 export function share(h: Household, k: Resource, quantity: number) {
   if (!count(quantity, h.player[k])) return false;
   h.shared[k] = quantity;
   return true;
 }
+export function donate(h: Household, k: Resource) {
+  if (!h.player[k] || h.stock[k] >= CAP || (k === "wood" && h.gift)) return false;
+  h.player[k]--;
+  h.shared[k] = Math.min(h.player[k], h.shared[k]);
+  h.stock[k]++;
+  if (k === "wood") h.donatedWood++;
+  return true;
+}
+// Check the complete cost at the point of use. A pending plan never reserves
+// or partially consumes materials. The result records the source of the cost.
 function spend(h: Household, k: Resource, amount = 1) {
   const own = Math.min(h.stock[k], amount);
   const shared = amount - own;
@@ -111,6 +134,11 @@ function spend(h: Household, k: Resource, amount = 1) {
   h.player[k] -= shared;
   h.shared[k] -= shared;
   return shared;
+}
+export function changePlan(h: Household, next: "gathering" | "paused" | "cancelled") {
+  if (h.gift || h.plan === next || (h.plan === "cancelled" && next === "paused")) return false;
+  h.plan = next;
+  return true;
 }
 const rested = (v: State, i: number) => v.people[i].energy >= 30;
 const filming = new WeakSet<State>();
@@ -123,6 +151,13 @@ export function householdOnHold(v: State) {
 }
 export function canMeet(v: State) {
   return !!v.speed && !filming.has(v) && rested(v, 0) && rested(v, 1);
+}
+export function unwrap(v: State) {
+  const h = v.household;
+  if (!h || h.plan !== "wrapped" || !canMeet(v)) return false;
+  h.gift.openedAt = h.step;
+  h.plan = "given";
+  return true;
 }
 export function canPicnic(v: State) {
   const h = v.household;
@@ -142,10 +177,56 @@ export function picnic(v: State) {
   return true;
 }
 
+export function setSite(h: Household, k: Site, action: "allow" | "lock") {
+  const d = h.decor[k];
+  if (action === "allow") {
+    if (d.locked) return false;
+    d.allowed = !d.allowed;
+  } else {
+    if (!d.allowed || !d.item) return false;
+    d.locked = !d.locked;
+  }
+  return true;
+}
+export function collect(h: Household, k: Site) {
+  const d = h.decor[k];
+  if (!d.allowed || !d.item || d.saved.includes(d.item)) return false;
+  d.saved.push(d.item);
+  return true;
+}
+export function exhibit(h: Household, k: Site, n: number) {
+  const d = h.decor[k];
+  if (!d.allowed || d.locked || !d.saved.includes(n)) return false;
+  d.item = n;
+  return true;
+}
+export function lockTrace(h: Household, k: Trace) {
+  if (!h.traces[k]) return false;
+  h.traces[k] = h.traces[k] === 1 ? 2 : 1;
+  return true;
+}
+export function tidyHousehold(v: State) {
+  const h = v.household;
+  if (!h) return;
+  for (const k of traces) if (h.traces[k] === 1) h.traces[k] = 0;
+}
+
+function craft(h: Household, away: boolean) {
+  if (h.plan !== "gathering") return;
+  if (h.stock.wood + h.shared.wood < 2) h.stock.wood++;
+  const usedShared = spend(h, "wood", 2);
+  if (usedShared === null) return;
+  const usedGift = Math.min(2 - usedShared, h.donatedWood);
+  h.donatedWood -= usedGift;
+  h.gift = { madeAt: h.step, openedAt: null, usedShared, usedGift, away };
+  h.plan = "wrapped";
+}
+const replaces = (d: Decor) => d.allowed && !d.locked;
+const rotate = (d: Decor) => { d.item = d.item % 3 + 1; };
+
 function progress(v: State, h: Household, season: number, away: boolean) {
   h.step = Math.min(Number.MAX_SAFE_INTEGER, h.step + 1);
-  const mochi = rested(v, 0);
-  h.lastSeason = season;
+  const mochi = rested(v, 0), pochi = rested(v, 1);
   if (mochi && season !== 4 && v.weather !== 2) {
     h.growth += v.weather === 1 ? 2 : 1;
     if (h.growth >= 3) {
@@ -154,13 +235,38 @@ function progress(v: State, h: Household, season: number, away: boolean) {
         h.stock[k] = Math.min(CAP, h.stock[k] + 1);
     }
   }
-
+  if (pochi) craft(h, away);
+  if (h.snack && pochi) {
+    h.snack--;
+    h.traces.toy ||= 1;
+  } else if (!h.snack && mochi &&
+      // Save the last piece for the picnic basket, even when it is postponed.
+      (h.stock.tea === 0 || h.stock.fruit > 1) && spend(h, "fruit") !== null) {
+    h.snack++;
+  }
+  const { frame, vase, fridge, seasonal } = h.decor;
+  if (pochi && replaces(frame) && (!frame.item || h.step % 3 === 0)) {
+    rotate(frame);
+    h.traces.book ||= 1;
+  }
+  if (mochi && replaces(vase) && (!vase.item || h.step % 6 === 0) &&
+      spend(h, "flower") !== null) rotate(vase);
+  if ((mochi || pochi) && replaces(fridge) && (!fridge.item || h.step % 3 === 0))
+    rotate(fridge);
+  if ((mochi || pochi) && replaces(seasonal)) seasonal.item = season;
 }
 
 export function advanceHousehold(v: State, seconds: number, away: boolean): void {
   if (!v.speed || v.routine.mode === 2 || householdOnHold(v) || !Number.isFinite(seconds) || seconds <= 0) return;
   const h = household(v);
   const season = v.season || Math.floor(((new Date().getMonth() + 10) % 12) / 3) + 1;
+  const ornament = h.decor.seasonal;
+  // Clear just once on a season transition. A player may then redisplay
+  // an older favorite and pin it without losing it on the following frame.
+  if (h.lastSeason !== season) {
+    if (replaces(ornament) && ornament.item !== season) ornament.item = 0;
+    h.lastSeason = season;
+  }
   // Consume only the supplied delta, never calendar time a second time on load.
   const time = h.remainder + Math.min(seconds, 86400);
   h.remainder = time % TICK;

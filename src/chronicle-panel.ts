@@ -1,4 +1,5 @@
 import type { State } from "./life";
+import { giftStory } from "./household-panel";
 import { type Chronicle, openCalendar, validChronicle } from "./chronicle";
 import { photoAlbum } from "./photo-album";
 
@@ -229,6 +230,12 @@ export function mountChronicle(
     el.append(list,button(t("添加纪念日", "Add a date", "記念日を追加"), () => editor(box)), box);
     el.append(item("p",t("只填月日。私人日期保存在当前庭院。", "Month and day only. Private dates stay in this garden.", "月日のみ入力。この庭だけに保存します。")));
 
+    if (v.household?.plan === "given") {
+      const story = item("details");
+      story.append(item("summary", t("两人的礼物回忆", "Their gift story", "ふたりの贈り物の記録")),
+        item("p",giftStory(v,lang)));
+      el.append(story);
+    }
     const entries = favorites ? c.memories.filter(m => m.favorite) : c.memories;
     const size = 5;
     page = Math.min(page, Math.max(0,Math.ceil(entries.length / size)-1));

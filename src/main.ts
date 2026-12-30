@@ -17,9 +17,10 @@ import { mountChronicle } from "./chronicle-panel";
 import { mountHousehold } from "./household-panel";
 import { savePhoto } from "./photo-album";
 import { mindPanel } from "./mind-panel";
+import { createKeepsakes } from "./keepsakes";
 import { companionGlance } from "./companionship";
 import { Homecoming } from "./homecoming";
-import { setHouseholdFilming } from "./household";
+import { tidyHousehold, setHouseholdFilming } from "./household";
 import { openCalendar, hasPrivateDates, withoutPrivateDates } from "./chronicle";
 import { exportGarden } from "./garden-export";
 import { Director, styles, delays } from "./camera/director";
@@ -141,6 +142,8 @@ const clip = recorder(
 );
 $("main").append(canvas);
 scene.add(world);
+const keepsakes = createKeepsakes();
+world.add(keepsakes.root);
 scene.environment = probe();
 const outdoorLight = atmosphere(scene, garden, roof, cam, innerWidth < 680);
 scene.environmentIntensity = 0.23;
@@ -1221,6 +1224,7 @@ document.addEventListener("click", async (e) => {
       store();
       return life();
     case "tidy":
+      tidyHousehold(v);
       v.routine.tea = 0;
       v.routine.plates.fill(0);
       v.routine.linen.fill(0);
@@ -2935,6 +2939,7 @@ function drawWorld(now: number) {
   }
   folk.forEach((a, i) => (travel.walkers[i].hold = a.gesture >= 0));
   travel.tick(real, openness);
+  keepsakes.update(v);
   if (now > nextHud) {
     refreshHud();
     nextHud = now + 180;
@@ -2965,9 +2970,11 @@ function drawWorld(now: number) {
     );
     let co = Math.cos(w.heading),
       si = Math.sin(w.heading);
+    const carrying = i === 1 && w.walk && !w.active && !w.manual && !w.hold && !filming &&
+      v.household?.plan === "gathering" && v.household.stock.wood > 0;
     a.contact(
-      w.active?.mode || "",
-      w.blend,
+      carrying ? "carry" : w.active?.mode || "",
+      carrying ? 1 : w.blend,
       time + i * 0.36,
       (x, z) => {
         let px = w.pos.x + co * x + si * z,
