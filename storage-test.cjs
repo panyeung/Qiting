@@ -18,7 +18,50 @@ async function check(mode) {
     p.on("console", (m) => {
       if (m.type() === "error") console.log(m.text().slice(0, 120));
     });
-    if (mode === "blocked") {
+    if (mode === "read-timeout") {
+      // Seed a real slot, then lose only the first get() callback on reload.
+      await p.goto("file://" + process.cwd() + "/index.html");
+      await p.waitForFunction(() => !!window.MuseBridge);
+      await p.evaluate(async () => {
+        const db = await new Promise((resolve) => {
+          const r = indexedDB.open("QitingEstate3");
+          r.onsuccess = () => resolve(r.result);
+        });
+        const tx = db.transaction("world", "readwrite");
+        const store = tx.objectStore("world");
+        const req = store.get(201);
+        req.onsuccess = () => {
+          const data = req.result;
+          data.speed = 0;
+          data.people[1].bond = 76;
+          store.put(data, 201);
+          store.put(data, 211);
+        };
+        await new Promise((resolve, reject) => {
+          tx.oncomplete = resolve;
+          tx.onabort = () => reject(tx.error);
+        });
+        db.close();
+        window.onpagehide = document.onvisibilitychange = null;
+      });
+      await p.addInitScript(() => {
+        const get = IDBObjectStore.prototype.get;
+        let first = true;
+        IDBObjectStore.prototype.get = function (key) {
+          if (key === 201 && first) {
+            first = false;
+            return {};
+          }
+          return get.call(this, key);
+        };
+        window.writes = [];
+        const put = IDBObjectStore.prototype.put;
+        IDBObjectStore.prototype.put = function (value, key) {
+          window.writes.push(key);
+          return put.call(this, value, key);
+        };
+      });
+    } else if (mode === "blocked") {
       await p.addInitScript(() => {
         for (const key of ["indexedDB", "localStorage"])
           Object.defineProperty(window, key, {
@@ -59,6 +102,7 @@ async function check(mode) {
         c = document.querySelector("canvas"),
         gl = c.getContext("webgl2"),
         px = new Uint8Array(4);
+      const colors = new Set();
       let painted = 0;
       for (let y = 0.15; y <= 0.85; y += 0.1)
         for (let x = 0.15; x <= 0.85; x += 0.1) {
@@ -71,7 +115,10 @@ async function check(mode) {
             gl.UNSIGNED_BYTE,
             px,
           );
-          if (px[3] > 0 && (px[0] || px[1] || px[2])) painted++;
+          if (px[3] > 0 && (px[0] || px[1] || px[2])) {
+            painted++;
+            colors.add((px[0] >> 4) * 256 + (px[1] >> 4) * 16 + (px[2] >> 4));
+          }
         }
       return {
         people: s.people.map((x) => x.name),
@@ -79,6 +126,7 @@ async function check(mode) {
         travel: s.travel.length,
         footer: document.querySelectorAll("footer button").length,
         painted,
+        colors: colors.size,
         canvas: [c.width, c.height],
       };
     });
@@ -87,6 +135,22 @@ async function check(mode) {
     assert.equal(state.travel, 2);
     assert.equal(state.footer, 7);
     assert(state.painted > 5, mode + ": scene did not render: " + state.painted);
+    assert(state.colors >= 3, mode + ": uniform canvas");
+    if (mode === "read-timeout") {
+      const writes = await p.evaluate(() => {
+        window.dispatchEvent(new Event("pagehide"));
+        return window.writes;
+      });
+      assert.deepEqual(writes, [], "temporary world overwrote an unread slot");
+      await p.evaluate(() => {
+        document.querySelector('[data-a="menu"][data-i="6"]').click();
+        document.querySelector('[data-a="slot"][data-i="0"]').click();
+      });
+      await p.waitForFunction(() =>
+        MuseBridge.read().people[1].bond === 76 && window.writes.includes(201),
+      );
+      assert.deepEqual(await p.evaluate(() => window.writes), [201]);
+    }
     assert.deepEqual(errors, []);
     console.log(mode, "storage fallback OK", state, elapsed + "ms");
   } finally {
@@ -95,6 +159,7 @@ async function check(mode) {
 }
 
 (async () => {
+  await check("read-timeout");
   await check("blocked");
   await check("hung");
   console.log("Storage recovery OK");

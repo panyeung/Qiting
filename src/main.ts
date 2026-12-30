@@ -518,64 +518,58 @@ function withTimeout<T>(task: Promise<T>, ms = STORAGE_TIMEOUT): Promise<T> {
     );
   });
 }
+// A failed read is not an empty slot. Keep temporary worlds exportable,
+// but never write them over a save or its backup, including on pagehide.
+let writable = false;
 function store(backup = false) {
   try {
     if (travel && v === travel.v) travel.snapshot();
     v.stamp = Date.now();
-  } catch {}
-  const key = 200 + slot + (backup ? 10 : 0);
-  if (db) {
-    try {
+    if (!writable) return;
+    const key = 200 + slot + (backup ? 10 : 0);
+    if (db) {
       const t = db.transaction("world", "readwrite");
       t.objectStore("world").put(v, key);
-      t.onabort = t.onerror = () => toast("保存失败，请导出存档");
-      return;
-    } catch {}
-  }
-  try {
-    localStorage.setItem("qitingEstate3" + key, JSON.stringify(v));
+      t.onabort = () => toast("保存失败，请导出存档");
+    } else {
+      localStorage.setItem("qitingEstate3" + key, JSON.stringify(v));
+    }
   } catch {
-    toast("请导出存档以保留进度");
+    toast("保存失败，请导出存档");
   }
 }
+async function readSlot(n: number): Promise<any> {
+  if (!db) return JSON.parse(localStorage.getItem("qitingEstate3" + n) || "null");
+  return withTimeout(
+    new Promise((res, rej) => {
+      const req = db.transaction("world").objectStore("world").get(n);
+      req.onsuccess = () => res(req.result);
+      req.onerror = () => rej(req.error);
+    }),
+  );
+}
 async function restore(id, backup = false) {
+  if (backup && !writable) return toast("请先重新读取当前庭院");
   const key = id + (backup ? 10 : 0);
-  async function readSlot(n: number): Promise<any> {
-    if (db) {
-      try {
-        return await withTimeout(
-          new Promise((res, rej) => {
-            const req = db
-              .transaction("world")
-              .objectStore("world")
-              .get(n);
-            req.onsuccess = () => res(req.result);
-            req.onerror = () => rej(req.error);
-          }),
-        );
-      } catch {
-        // Fall through to localStorage when the IndexedDB read is unavailable.
-      }
-    }
-    return JSON.parse(localStorage.getItem("qitingEstate3" + n) || "null");
-  }
   let data;
   try {
     data = await readSlot(200 + key);
     if (data == null) data = await readSlot(100 + key);
     if (data == null) data = await readSlot(key);
+    if (data != null) {
+      data = migrate(data);
+      if (!valid(data)) throw new Error("invalid save");
+    } else if (backup) return toast("暂无备份");
   } catch {
-    if (!travel) {
-      v = start();
-      refresh();
-      toast("读取存档失败，已载入初始庭院");
-    } else toast("读取存档失败，未加载此槽位");
+    if (travel) return toast("读取存档失败，未加载此槽位");
+    v = start();
+    refresh();
+    toast("临时庭院 · 自动保存已暂停，请导出 JSON 或重新选择庭院");
     return;
   }
-  data = migrate(data);
-  if (backup && !valid(data)) return toast("暂无备份");
   slot = id;
-  v = valid(data) ? data : start();
+  writable = true;
+  v = data ?? start();
   let dt = (Date.now() - v.stamp) / 1000;
   if (dt >= 60 && !backup && v.speed && v.routine.mode !== 2) {
     for (let p of v.people) delete (p as any).location;
@@ -818,7 +812,9 @@ function show(n) {
       break;
     case 6:
       html =
-        "本机世界 · 自动保存<br>" +
+        (writable
+          ? "本机世界 · 自动保存<br>"
+          : "临时庭院 · 不会自动保存。请先导出 JSON，再点选庭院重试。<br>") +
         choices(["庭院一", "庭院二", "庭院三"], "slot", slot - 1) +
         "<hr>" +
         btn("导出 JSON", "export") +
@@ -1634,30 +1630,24 @@ function levelsIf(n) {
   if (n !== floor) levels(n);
 }
 async function init() {
+  let abandoned = false;
   try {
     db = await withTimeout(
       new Promise<IDBDatabase>((res, rej) => {
         const req = indexedDB.open("QitingEstate3", 1);
         req.onupgradeneeded = () => req.result.createObjectStore("world");
-        req.onsuccess = () => res(req.result);
+        req.onsuccess = () => {
+          if (abandoned) req.result.close();
+          else res(req.result);
+        };
         req.onerror = () => rej(req.error);
         req.onblocked = () => rej(new Error("blocked"));
       }),
     );
-  } catch {}
-  try {
-    await restore(1);
   } catch {
-    if (!travel) {
-      v = start();
-      refresh();
-      toast("读取存档失败，已载入初始庭院");
-    }
+    abandoned = true;
   }
-  if (!travel) {
-    v = start();
-    refresh();
-  }
+  await restore(1);
   if (location.hash.includes("studio")) openStage(-1);
   ready.length && Promise.all(ready).then(shadow);
   connect(
