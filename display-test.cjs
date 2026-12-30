@@ -119,6 +119,7 @@ const { pathToFileURL } = require("node:url");
           args[6]?.length === 4 &&
           samples++ < 21
         ) {
+          if (samples === 21) window.lastBlankAt = performance.now();
           args[6].fill(0);
           return;
         }
@@ -142,7 +143,9 @@ const { pathToFileURL } = require("node:url");
       let stalled = false;
       window.requestAnimationFrame = (callback) =>
         request((now) => {
-          if (document.querySelector("#launchGuard")?.dataset.state === "fallback")
+          if (
+            document.querySelector("#launchGuard")?.dataset.state === "fallback"
+          )
             stalled = true;
           if (stalled) pending.push(callback);
           else callback(now);
@@ -160,6 +163,14 @@ const { pathToFileURL } = require("node:url");
     );
     assert.equal(await p.locator("#guardRetry").isVisible(), false);
     await p.locator("#guardRetry").waitFor({ state: "visible", timeout: 16000 });
+    assert.equal(
+      await p.locator("#launchGuard").getAttribute("data-state"),
+      "resume-timeout",
+    );
+    // Allow for clock rounding without accepting a premature interruption.
+    assert(
+      await p.evaluate(() => performance.now() - window.lastBlankAt >= 11900),
+    );
     assert(await p.locator("#guardCopy").isVisible());
     assert.equal((await state()).ready, false);
     await p.evaluate(() => window.resumeFrames());

@@ -16,7 +16,12 @@ const { chromium } = require("playwright-core"),
     p.on("console", (m) => console.log(m.text().slice(0, 140)));
     p.setDefaultTimeout(110000);
     await p.goto("file://" + process.cwd() + "/index.html");
-    await p.waitForFunction(() => !!window.MuseBridge, null, { polling: 250 });
+    // Before the first verified frame the launch guard owns pointer events.
+    await p.waitForFunction(
+      () => window.MuseBridge?.read().graphics.ready,
+      null,
+      { polling: 250 },
+    );
     let snapshot = await p.evaluate(() => {
       const click = (s) => document.querySelector(s).click();
       const M = window.MuseBridge,
