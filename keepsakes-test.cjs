@@ -53,3 +53,38 @@ assert.equal(pictures.size,3);
 setSite(h,"frame","allow");
 art.update(v);
 assert(!prints.visible,"withdrawal exposes the original artwork");
+
+// A digital drawing belongs to a resident's current workstation. The
+// geometry advances with the logged creative activity, never a wall clock.
+const { deskSketch } = m.exports;
+const showSketch = deskSketch(0);
+const desks = [new art.root.constructor(), new art.root.constructor()];
+const painter = { active:{key:"user0",mode:"work"}, blend:0.2, leaving:false };
+showSketch(desks,painter,1);
+assert.equal(desks[0].children.length,0);
+painter.blend=1;
+showSketch(desks,painter,1);
+const sheet=desks[0].children[0];
+assert(sheet && sheet.isMesh);
+const drawn=sheet.geometry.drawRange.count;
+assert(drawn>0 && drawn%3===0);
+showSketch(desks,painter,1);
+assert.equal(sheet.geometry.drawRange.count,drawn,"pause keeps the same drawing");
+showSketch(desks,painter,6);
+assert.equal(sheet.geometry.drawRange.count,sheet.geometry.attributes.position.count);
+assert(sheet.geometry.drawRange.count>drawn);
+sheet.geometry.computeBoundingBox();
+const bounds=sheet.geometry.boundingBox;
+assert(bounds.max.x*sheet.scale.x<=.50 && bounds.max.y*sheet.scale.y<=.295);
+assert(sheet.position.z>-.20,"screen is behind the drawing");
+painter.active.key="user1";
+showSketch(desks,painter,2);
+assert(!desks[0].children.length && desks[1].children[0]===sheet);
+painter.leaving=true;
+showSketch(desks,painter,2);
+assert(!desks[1].children.length);
+painter.leaving=false;
+painter.active={key:"pc0",mode:"type"};
+showSketch(desks,painter,8);
+assert(!desks[0].children.length);
+console.log("Digital artwork OK: progression, pause, desk changes and departure.");

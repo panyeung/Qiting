@@ -1,4 +1,32 @@
 import * as T from "three";
+import type { Walker } from "./travel";
+
+// Reuse one drawing per resident, even in a garden with many desks.
+// Parenting it to the occupied desk preserves scale, rotation and floor visibility.
+export function deskSketch(resident: number) {
+  let paper: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>;
+  return (items: T.Group[], w: Walker, elapsed: number) => {
+    const key = w.active?.key;
+    const desk = w.active?.mode === "work" && key.startsWith("user") &&
+      w.blend === 1 && !w.leaving ? items[Number(key.slice(4))] : undefined;
+    if (!desk) {
+      if (paper?.parent) paper.removeFromParent();
+      return;
+    }
+    if (!paper) {
+      paper = new T.Mesh(landscape(resident), new T.MeshBasicMaterial({vertexColors:true}));
+      paper.name = "Digital sketch";
+      paper.position.set(0, 1.24, -.19);
+      paper.scale.set(.24, .24, .24);
+    }
+    if (paper.parent !== desk) desk.add(paper);
+    // Reveal complete triangles in drawing order up to the solo memory threshold.
+    const geo = paper.geometry, total = geo.getAttribute("position").count;
+    const progress = T.MathUtils.clamp(elapsed / 6, 0, 1);
+    geo.setDrawRange(0, 12 + 3 * Math.floor((total - 12) / 3 * progress));
+  };
+}
+
 // A fixed mount in front of the existing relief. Three colored paper prints
 // share one material. Hiding this group reveals the unmodified original.
 export function studioPrints(root: T.Group) {

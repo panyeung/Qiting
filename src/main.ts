@@ -18,6 +18,7 @@ import { mountHousehold } from "./household-panel";
 import { savePhoto } from "./photo-album";
 import { mindPanel } from "./mind-panel";
 import { createKeepsakes } from "./keepsakes";
+import { deskSketch } from "./studio-prints";
 import { companionGlance } from "./companionship";
 import { Homecoming } from "./homecoming";
 import { tidyHousehold, setHouseholdFilming } from "./household";
@@ -143,6 +144,7 @@ const clip = recorder(
 $("main").append(canvas);
 scene.add(world);
 const keepsakes = createKeepsakes();
+const sketches = [deskSketch(0), deskSketch(1)];
 world.add(keepsakes.root);
 scene.environment = probe();
 const outdoorLight = atmosphere(scene, garden, roof, cam, innerWidth < 680);
@@ -2940,6 +2942,7 @@ function drawWorld(now: number) {
   folk.forEach((a, i) => (travel.walkers[i].hold = a.gesture >= 0));
   travel.tick(real, openness);
   keepsakes.update(v);
+  travel.walkers.forEach((w, i) => sketches[i](items, w, travel.rhythm.elapsed[i]));
   if (now > nextHud) {
     refreshHud();
     nextHud = now + 180;

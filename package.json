@@ -1,22 +1,22 @@
 {
   "name": "qiting-lake-house",
-  "version": "4.9.0-preview.1",
+  "version": "5.0.0-preview.1",
   "description": "栖庭 · 湖畔一日",
   "main": "src/main.ts",
   "scripts": {
     "test": "node test.cjs",
     "build": "tsc && node build.cjs",
-    "check": "node island-test.cjs && node simulation.cjs && node navtest.cjs && node routine-test.cjs && node balltest.cjs && node verify.mjs && node mind-test.cjs && node choice-test.cjs && node studio-glance-test.cjs && node homecoming-test.cjs && node roam-test.cjs && node settlement-test.cjs && node stair-test.cjs && node stair-ball-test.cjs && node replacement-test.cjs && node cloud/test.cjs && node camera-rules.cjs && node display-rules.cjs && node sequence-test.cjs && node recording-rules.cjs && node mirror-test.cjs && node archive-integration-test.cjs && node companionship-test.cjs && node language-test.cjs && node chronicle-test.cjs && node time-scale-test.cjs && node household-test.cjs && node keepsakes-test.cjs",
+    "check": "node island-test.cjs && node simulation.cjs && node navtest.cjs && node routine-test.cjs && node balltest.cjs && node verify.mjs && node mind-test.cjs && node choice-test.cjs && node studio-glance-test.cjs && node homecoming-test.cjs && node chronicle-test.cjs && node archive-integration-test.cjs && node companionship-test.cjs && node language-test.cjs && node time-scale-test.cjs && node household-test.cjs && node keepsakes-test.cjs && node garden-years-test.cjs && node roam-test.cjs && node settlement-test.cjs && node stair-test.cjs && node stair-ball-test.cjs && node replacement-test.cjs && node cloud/test.cjs && node camera-rules.cjs && node display-rules.cjs && node sequence-test.cjs && node recording-rules.cjs && node mirror-test.cjs",
     "qa:acting": "node acting-test.cjs",
     "qa:film": "node film-recovery-test.cjs && node film-export-test.cjs",
     "qa:seasons": "node storyboard-test.cjs && node sequence-clip.cjs",
     "qa:lake": "node scene43-test.cjs",
-    "qa:checkpoint": "node manual-checkpoint-test.cjs && node checkpoint-test.cjs",
+    "qa:checkpoint": "node manual-checkpoint-test.cjs && node checkpoint-test.cjs && node rollback-test.cjs",
     "qa:display": "node display-test.cjs && node clip-test.cjs",
     "smoke": "node checks.cjs && node roomtest.cjs && node disttest.cjs && node storage-test.cjs && node manual-checkpoint-test.cjs && node island-smoke.cjs && node workshop-test.cjs",
     "qa:preview": "node migration-test.cjs && node upgrade-test.cjs && node stage-photo-test.cjs && node feature-smoke.cjs && node camera-walk.cjs && node camera-test.cjs",
     "reel": "node film.cjs && bash encode-film.sh",
-    "qa:album": "node photo-album-test.cjs"
+    "qa:living": "node photo-album-test.cjs && node living-test.cjs"
   },
   "keywords": [],
   "author": "",

@@ -18,6 +18,7 @@ if [[ "$fail" == 0 ]]; then
   run simulation npm run check
   run browser npm test
   run smoke npm run smoke
+  run living npm run qa:living
   run display npm run qa:display
   run seasons npm run qa:seasons
   run acting npm run qa:acting

@@ -6,6 +6,7 @@ const { execFileSync } = require("node:child_process");
 const revisions = {
   "3.7": "5a12a13e1655e9a70dbea819592224e1ac22c2ad",
   "4.2": "9ff30cbb44ca2102205768900b62f9cb8d20905f",
+  "4.3": "abf0777f52a880eea13abe61834fc1ee0a5e89d9",
 };
 
 module.exports = function checkpoint(version) {
@@ -24,7 +25,7 @@ module.exports = function checkpoint(version) {
       execFileSync("git", [
         "archive", "--output", archive, revision, "build.cjs", "src",
         "muse-bridge", "world", "assets/audio", "assets/materials",
-        ...(version === "4.2" ? ["examples"] : []),
+        ...(version !== "3.7" ? ["examples"] : []),
       ]);
     } catch (cause) {
       throw Error(

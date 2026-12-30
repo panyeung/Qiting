@@ -59,22 +59,33 @@ const { chromium } = require("playwright-core"),
       console.log("Recording unavailable on this browser");
       return;
     }
-    await click("clip");
-    await p.waitForFunction(() => MuseBridge.read().camera.recording);
-    await p.evaluate(
-      () =>
-        new Promise((r) => {
-          let n = 0;
-          function frame() {
-            if (++n >= 6) r();
-            else requestAnimationFrame(frame);
-          }
-          requestAnimationFrame(frame);
-        }),
-    );
-    const pending = p.waitForEvent("download");
-    await p.locator("#stopClip").evaluate((el) => el.click());
-    const clip = await pending;
+    // Slow software rendering can take longer than the recorder's 30-second
+    // limit to deliver six frames. Listen before either kind of stop can fire.
+    const [clip] = await Promise.all([
+      p.waitForEvent("download"),
+      (async () => {
+        await click("clip");
+        await p.waitForFunction(() => MuseBridge.read().camera.recording);
+        await p.evaluate(
+          () =>
+            new Promise((r) => {
+              let n = 0;
+              function frame() {
+                if (++n >= 6) r();
+                else requestAnimationFrame(frame);
+              }
+              requestAnimationFrame(frame);
+            }),
+        );
+        const manual = await p.locator("#stopClip").evaluate((el) => {
+          if (el.hidden) return false;
+          el.click();
+          return true;
+        });
+        console.log(manual ? "Requested manual stop" : "Recording already stopped");
+      })(),
+    ]);
+    await p.waitForFunction(() => !MuseBridge.read().camera.recording);
     fs.mkdirSync("artifacts/display", { recursive: true });
     const file =
       "artifacts/display/clip." + clip.suggestedFilename().split(".").pop();

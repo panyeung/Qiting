@@ -147,7 +147,8 @@ const label = "test-garden-date";
         if (i>=5) assert.equal((await state()).household.decor.frame.allowed,true);
       }
       assert.deepEqual(errors,[]);
-      console.log("v"+version+" OK", all && i?"upgrade":"fresh", "two residents, v3 save, redacted export and version controls");
+      console.log("v"+version+" OK", all && i ? "upgrade" : "fresh",
+        "two residents, v3 save, version controls", i ? "and private date disclosure checks" : "and baseline export");
     }
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1});
