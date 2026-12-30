@@ -726,11 +726,22 @@ async function restore(id, backup = false) {
     readingSlot = false;
     document.body.inert = wasInert;
   }
+  if (backup) {
+    // Swap only after the current garden and the restored checkpoint commit
+    // together. A failed write must leave the live garden and history intact.
+    try {
+      await replaceWorld(data);
+      toast("已恢复备份 · 再次恢复可回到刚才的庭院");
+    } catch (error) {
+      toast(error.message);
+    }
+    return;
+  }
   slot = id;
   writable = true;
   v = data ?? start();
   let dt = (Date.now() - v.stamp) / 1000;
-  if (dt >= 60 && !backup && v.speed && v.routine.mode !== 2) {
+  if (dt >= 60 && v.speed && v.routine.mode !== 2) {
     simulate(v, dt);
     log(v, "离开了 " + Math.floor(dt / 60) + " 分钟 · 已推演生活");
     toast(v.logs[0]);
@@ -1646,7 +1657,8 @@ document.addEventListener("click", async (e) => {
       return;
     }
     case "backup":
-      if (confirm("恢复最近备份？")) await restore(slot, true);
+      if (confirm("恢复最近备份？当前庭院将保存为新的备份。"))
+        await restore(slot, true);
       return;
     case "reset":
       if (confirm("重置当前庭院？"))

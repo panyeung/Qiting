@@ -41,6 +41,7 @@ const old = require("./world/sample-v354.json");
     }, old);
     await p.goto(page);
     await p.waitForFunction(() => !!window.MuseBridge, null, { polling: 100 });
+    p.on("dialog", (dialog) => dialog.accept());
     const result = await p.evaluate(async () => {
       const ready = window.committed;
       const db = await new Promise((res, rej) => {
@@ -64,9 +65,30 @@ const old = require("./world/sample-v354.json");
         await new Promise((resolve) => setTimeout(resolve, 25));
       const stillHere = MuseBridge.read().people[0].bond;
       const empty = await read(402);
+      // The legacy backup is spring, the current garden is autumn. First
+      // reject the main write, then retry and undo through the same button.
+      async function restoreBackup() {
+        if (!document.querySelector('[data-a=backup]'))
+          document.querySelector('[data-a=menu][data-i="6"]').click();
+        document.querySelector('[data-a=backup]').click();
+        while (document.body.inert)
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        return [
+          MuseBridge.read().season,
+          (await read(401)).season,
+          (await read(411))?.season ?? null,
+        ];
+      }
+      const failed = await restoreBackup();
       window.noSpace = false;
+      const restored = await restoreBackup();
+      const undone = await restoreBackup();
+      const legacyBackup = await read(311);
       db.close();
-      return { ready, before, backup, current, stillHere, empty };
+      return {
+        ready, before, backup, current, stillHere, empty,
+        failed, restored, undone, legacyBackup,
+      };
     });
     assert.equal(result.ready, true);
     assert.deepEqual(result.before, old);
@@ -78,9 +100,13 @@ const old = require("./world/sample-v354.json");
     assert.deepEqual(result.current.items, old.items);
     assert.equal(result.stillHere, 81);
     assert.equal(result.empty, undefined);
+    assert.deepEqual(result.failed, [3, 3, null], "failed restore changed the garden");
+    assert.deepEqual(result.restored, [1, 1, 3], "restore lost the previous garden");
+    assert.deepEqual(result.undone, [3, 3, 1], "restore was not reversible");
+    assert.deepEqual(result.legacyBackup, result.backup);
     assert.deepEqual(errors, []);
     console.log(
-      "3.5.4 to 4.3 passed: early save commit, old slot and backup untouched, furniture, garden, memories and real browser quota failure",
+      "3.5.4 to 4.3 passed: early save commit, old slot and backup untouched, furniture, garden, memories, quota failure and reversible restore",
     );
   } finally {
     await b.close();
