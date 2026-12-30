@@ -1,3 +1,4 @@
+import { Director, styles, delays } from "./camera/director";
 import { Lens } from "./camera/lens";
 import { Transition, Occlusion } from "./camera/spatial";
 import { Rig, save, read, clamp } from "./camera/rig";
@@ -108,7 +109,7 @@ const projectFilm = projection(base);
 const control = new OrbitControls(cam, canvas);
 control.disconnect();
 const rig = new Rig(cam, control.target);
-const release = "3.5.3";
+const release = "3.5.4";
 
 control.maxPolarAngle = 1.52;
 control.minDistance = 3;
@@ -183,6 +184,9 @@ let yaw = 0,
   eye = V(2, 1.65, 6),
   pitch = 0,
   keys = new Set<string>();
+let travel: Travel,
+  physics: Playground,
+  eyeLevel = 0;
 function home() {
   if (travel) {
     locked = pinned = false;
@@ -239,9 +243,7 @@ function levels(n) {
 function upstairs(x, z) {
   return x >= -9.4 && x <= 16 && z >= -14 && (z <= -8 || (x >= 8 && z <= -1));
 }
-var travel: Travel,
-  physics: Playground,
-  eyeLevel = 0;
+
 let lines = [],
   guides = true,
   paired = false,
@@ -712,16 +714,19 @@ function show(n) {
   switch (n) {
     case 0:
       html =
+        '<div class="camModes">' +
         choices(
           ["俯瞰", "跟随 " + p.name, "第一人称", "远景欣赏", "自由飞行"],
           "view",
           view,
         ) +
+        "</div>" +
         btn("Mochi", "track", 0) +
         btn("Pochi", "track", 1) +
         btn("双人", "track", 2) +
         btn("复位", "resetRig") +
         btn("？", "helpRig") +
+        directorPanel() +
         controlsPanel() +
         (view === 2 || view === 4 ? btn("锁定鼠标", "mouseLook") : "") +
         (view === 4 ? btn("升高", "rise", 1) + btn("降低", "rise", -1) : "") +
@@ -729,11 +734,12 @@ function show(n) {
         btn(memory.noHelp ? "开启提示" : "关闭提示", "toggleHelp") +
         "</details>" +
         settingsMenu() +
-        "<hr>空间聚焦<br>" +
+        "<details><summary>空间聚焦</summary>" +
         choices(
           sites.map((q) => q.name),
           "focus",
-        );
+        ) +
+        "</details>";
       break;
     case 1:
       html =
@@ -964,6 +970,10 @@ function focus(i) {
 }
 document.addEventListener("click", async (e) => {
   let el = (e.target as HTMLElement).closest("button");
+  if (el) {
+    gestures.cancelTap();
+    wake();
+  }
   if (!el) return;
   let a = el.dataset.a,
     i = Number(el.dataset.i),
@@ -1082,6 +1092,28 @@ document.addEventListener("click", async (e) => {
       delete rig.options[rig.device + view];
       save("settings", rig.options);
       return show(0);
+    case "eventCam":
+      return follow(i % 2, i === 2);
+    case "playCamera":
+      return startDirector();
+    case "styleCam":
+      dp.style = i;
+      return persistDirector();
+    case "idleCam":
+      dp.delay = delays[i];
+      return persistDirector();
+    case "allowCam":
+      dp.allowed[i] = !dp.allowed[i];
+      return persistDirector();
+    case "paceCam":
+      dp.pace = [0.65, 1, 1.5][i];
+      return persistDirector();
+    case "driftCam":
+      dp.travel = [0, 0.5, 1][i];
+      return persistDirector();
+    case "eventsCam":
+      dp.events = !dp.events;
+      return persistDirector();
     case "goHome":
       return enter(0, who, false, true);
     case "backRig":
@@ -1419,6 +1451,205 @@ function resetPad() {
   joystick = false;
   pad.hidden = true;
 }
+const director = new Director();
+const dp = director.prefs;
+function directorPanel() {
+  return (
+    btn("自动观赏 · " + styles[dp.style], "playCamera") +
+    '<details id="cinema"><summary>自动观赏设置</summary>' +
+    choices(styles, "styleCam", dp.style) +
+    "<p>闲置启动</p>" +
+    choices(
+      ["关闭", "30 秒", "1 分", "3 分", "5 分", "10 分"],
+      "idleCam",
+      delays.indexOf(dp.delay),
+    ) +
+    "<p>允许自动启动的视角</p>" +
+    ["俯瞰", "跟随", "步行", "远景", "飞行"]
+      .map((x, i) => btn(x, "allowCam", i, dp.allowed[i]))
+      .join("") +
+    "<p>镜头时长</p>" +
+    choices(["短", "标准", "长"], "paceCam", [0.65, 1, 1.5].indexOf(dp.pace)) +
+    "<p>运镜幅度</p>" +
+    choices(
+      ["静止", "轻缓", "标准"],
+      "driftCam",
+      [0, 0.5, 1].indexOf(dp.travel),
+    ) +
+    "<p>" +
+    btn(dp.events ? "关闭事件提示" : "开启事件提示", "eventsCam") +
+    "</p><p>Tab 开始观赏，触摸、移动鼠标或按键即可退出。固定模式保持当前构图。</p></details>"
+  );
+}
+function persistDirector() {
+  director.persist();
+  show(0);
+  ($("#cinema") as HTMLDetailsElement).open = true;
+}
+function startDirector() {
+  if (
+    locked ||
+    lens.enabled ||
+    placing ||
+    editing ||
+    onStage ||
+    outdoors ||
+    !travel
+  )
+    return toast("请先退出锁定、摄影或编辑");
+  remember();
+  show(-1);
+  path = [];
+  keys.clear();
+  rig.stop();
+  blend.seconds = 0;
+  gestures.cancelTap();
+  if (document.pointerLockElement) document.exitPointerLock();
+  director.start(view === 1 ? who : -1);
+  document.body.classList.add("watching");
+}
+function wake() {
+  director.lastInput = performance.now();
+  if (!director.active) return;
+  director.stop();
+  document.body.classList.remove("watching");
+  if (blend.seconds && view !== 2 && view !== 4) {
+    const d = cam.getWorldDirection(V());
+    rig.center
+      .copy(cam.position)
+      .addScaledVector(d, Math.min(rig.radius, cam.position.length() + 4));
+    rig.sync();
+  }
+  blend.seconds = 0;
+  rig.stop();
+}
+for (const event of [
+  "pointerdown",
+  "keydown",
+  "wheel",
+  "pointermove",
+  "visibilitychange",
+]) {
+  document.addEventListener(
+    event,
+    (e) => {
+      if (
+        event === "pointermove" &&
+        !(e as PointerEvent).movementX &&
+        !(e as PointerEvent).movementY
+      )
+        return;
+      const was = director.active;
+      wake();
+      if (
+        was &&
+        (event === "pointerdown" || event === "keydown" || event === "wheel")
+      ) {
+        if (e.cancelable) e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    },
+    { capture: true, passive: false },
+  );
+}
+let lastEvent = "",
+  nextEvent = 0;
+function direct(now, dt) {
+  const w = travel.walkers;
+  if (
+    director.due(
+      now,
+      view,
+      locked ||
+        pinned ||
+        lens.enabled ||
+        panel >= 0 ||
+        editing ||
+        placing ||
+        mode === 2 ||
+        !!path.length ||
+        keys.size > 0 ||
+        gestures.busy() ||
+        !!document.pointerLockElement,
+    )
+  )
+    startDirector();
+  if (!director.active) {
+    const event = w.map((a) => a.active?.key || "").join("|");
+    if (
+      lastEvent !== event &&
+      event !== "|" &&
+      now > nextEvent &&
+      dp.events &&
+      !locked &&
+      !lens.enabled &&
+      !editing &&
+      !placing &&
+      panel < 0 &&
+      view === 0
+    ) {
+      const i = w[0].active ? 0 : 1;
+      const duo = w.every((a) => !!a.active);
+      toast("");
+      msg.innerHTML = btn(
+        esc((duo ? "Mochi 与 Pochi" : names[i]) + " · " + w[i].phase) +
+          "　跟随 ↗",
+        "eventCam",
+        duo ? 2 : i,
+      );
+      nextEvent = now + 45000;
+    }
+    lastEvent = event;
+    return;
+  }
+  if (now >= director.next) {
+    const h = hourOf(v),
+      close = folk[0].p.position.distanceTo(folk[1].p.position) < 6;
+    const shot = director.choose(now, {
+      night: h < 6 || h >= 19,
+      rain: v.weather === 1,
+      sunset: h >= 16 && h < 19,
+      close,
+      active: w.some((a) => a.walk || (a.active && a.active.mode !== "lie")),
+      rest: w.some((a) => a.active?.mode === "lie"),
+      preferred: director.preferred,
+      energy: v.people.map((p) => p.energy),
+      fun: v.people.map((p) => p.fun),
+      marks: marks.flatMap((m, i) => (m.auto ? [i] : [])),
+    });
+    if (shot === "fixed") return;
+    const old = cam.clone();
+    if (shot.startsWith("mark")) {
+      const p = marks[+shot.slice(4)].pose;
+      restorePose({ ...p, photo: null });
+      pinned = true;
+    } else if (shot === "duo" || shot.startsWith("actor")) {
+      const id = shot === "duo" ? who : +shot.slice(5);
+      enter(1, id, shot === "duo", true);
+      const sleep = w[id].active?.mode === "lie";
+      rig.theta = (Math.random() - 0.5) * 1.45;
+      rig.el = sleep ? 0.75 : 0.24 + Math.random() * 0.22;
+      rig.radius = (sleep ? 6.4 : 8.4) * Math.max(1, 0.72 / cam.aspect);
+    } else {
+      enter(shot === "garden" ? 3 : 0, who, false, true);
+      if (shot === "lake") {
+        rig.center.set(-6, 0.6, 6);
+        rig.radius = 32;
+        rig.el = 0.25;
+        rig.theta = -0.64;
+      }
+      if (shot === "porch") {
+        rig.center.set(14, 1.35, 4.55);
+        rig.radius = 15;
+        rig.el = 0.14;
+        rig.theta = 1.47;
+      }
+    }
+    blend.begin(old, director.style === 2 ? 1.2 : 2.5);
+  }
+  if (!pinned) rig.theta += director.speed * dt;
+}
+
 const lens = new Lens();
 const marks = read("marks", []);
 const recent: ReturnType<typeof pose>[] = [];
@@ -1623,15 +1854,16 @@ function pose() {
   };
 }
 function remember() {
-  if (outdoors || onStage || !travel) return;
+  if (director.active || outdoors || onStage || !travel) return;
   memory[view] = pose();
   memory.last = view;
   save("modes", memory);
 }
 function enter(i: number, id = who, both = false, reset = false, exact = null) {
   locked = pinned = false;
-  if (!exact) record();
+  if (!exact && !director.active) record();
   const old = view;
+  gestures.cancelTap();
   if (!exact) remember();
   blend.begin(cam, reset || i === old ? 0.6 : 0.8);
   if (document.pointerLockElement) document.exitPointerLock();
@@ -1714,7 +1946,7 @@ function enter(i: number, id = who, both = false, reset = false, exact = null) {
   hint();
 }
 function hint(force = false) {
-  if ((lens.enabled || memory.noHelp) && !force) return;
+  if ((director.active || lens.enabled || memory.noHelp) && !force) return;
   const key = "seen" + view + rig.device;
   if (!force && memory[key]) return;
   memory[key] = true;
@@ -1765,6 +1997,8 @@ function selectAt(x, y, double) {
       (dest && travel.plan.path(point(eye.x, eye.z, eyeLevel), dest)) || [];
     toast(path.length ? "开始步行 · 手动移动可取消" : "请选择可到达的地面");
   } else if (view === 0) {
+    record();
+    pinned = false;
     blend.begin(cam, 0.6);
     rig.center.copy(q);
     rig.radius = Math.min(rig.radius, 18);
@@ -1832,6 +2066,7 @@ function renderRig(dt) {
     const x = +keys.has("d") - +keys.has("a"),
       z = +keys.has("s") - +keys.has("w");
     if (view === 0 && (x || z)) rig.pan(-x * dt * 350, -z * dt * 350);
+    let fit = 0;
     if (view === 1) {
       const u = folk[who].p.position.clone(),
         other = folk[1 - who].p.position,
@@ -1839,9 +2074,10 @@ function renderRig(dt) {
       const w = travel.walkers[who];
       if (paired) {
         u.lerp(other, 0.5);
-        rig.radius = Math.max(
-          rig.radius,
-          ((dist + 2) * 2.4) / Math.min(1, cam.aspect),
+        fit = Math.min(
+          350,
+          ((dist + 2.2) * 0.53) /
+            (Math.tan((cam.fov * Math.PI) / 360) * Math.min(1, cam.aspect)),
         );
       }
       levelsIf(
@@ -1859,7 +2095,10 @@ function renderRig(dt) {
       rig.center.lerp(u, keepFocus ? 1 : 1 - Math.exp(-dt * 12));
       keepFocus = false;
     }
+    const selected = rig.radius;
+    rig.radius = Math.max(fit, selected);
     rig.draw();
+    rig.radius = selected;
   }
   blend.apply(cam);
   const roots =
@@ -1871,7 +2110,11 @@ function renderRig(dt) {
 
 window.addEventListener("pagehide", remember);
 document.addEventListener("mousemove", (e) => {
-  if (document.pointerLockElement === canvas && (view === 2 || view === 4))
+  if (
+    !locked &&
+    document.pointerLockElement === canvas &&
+    (view === 2 || view === 4)
+  )
     rotate(e.movementX, e.movementY);
 });
 function rotate(dx, dy) {
@@ -1908,6 +2151,7 @@ const gestures = input(canvas, {
       spin -= dx * 0.009;
       return;
     }
+    if (document.pointerLockElement === canvas) return;
     if (view === 0 && b !== 2)
       rig.pan(dx * (rig.settings.x ? -1 : 1), dy * (rig.settings.y ? -1 : 1));
     else rotate(dx, dy);
@@ -1929,10 +2173,10 @@ const gestures = input(canvas, {
     }
     if (angle || dy) rotate(-angle / 0.006, dy);
     if (scale) zoomAt(x, y, scale);
-    if (view === 0 && scale && dx) rig.pan(dx, 0);
+    if (view === 0 && dx && scale) rig.pan(dx * (rig.settings.x ? -1 : 1), 0);
   },
   zoom(x, y, n) {
-    if (!rig.motion.zoom) record();
+    if (Math.abs(rig.motion.zoom) < 0.0001) record();
     pinned = false;
     if (!onStage) {
       rig.mode = view;
@@ -2055,6 +2299,10 @@ onkeydown = (e) => {
   )
     return;
   const k = e.key.toLowerCase();
+  if (k === "tab" && !e.repeat && panel < 0) {
+    e.preventDefault();
+    return startDirector();
+  }
   if (k === "h" && !e.repeat)
     return hideUI(!document.body.classList.contains("camClean"));
   if (k === "escape" && !e.repeat) {
@@ -2232,7 +2480,8 @@ function loop(now) {
     }
     flakes.geometry.attributes.position.needsUpdate = true;
   }
-  if (!locked) {
+  direct(now, dt);
+  if (!locked && !(director.active && director.style === 3)) {
     renderRig(dt);
     if (
       !Number.isFinite(cam.position.length()) ||
@@ -2250,7 +2499,7 @@ function loop(now) {
   const focus =
     view === 1
       ? travel.walkers[who].actual
-      : view === 2
+      : view === 2 || view === 4
         ? eye
         : view === 3
           ? { x: -6, y: 1, z: 7 }
@@ -2302,6 +2551,7 @@ async function init() {
   open.disabled = false;
   open.onclick = () => {
     if (onStage || outdoors) return;
+    cover.update(cam, rig.center, [], 0, 0);
     island ??= createIsland(
       canvas,
       world,
@@ -2331,6 +2581,7 @@ async function init() {
     !location.hash
   )
     enter(lastMode.view, lastMode.who, lastMode.paired, false, lastMode);
+  if (!lastMode && !location.hash) hint();
   if (location.hash.includes("studio")) openStage(-1);
   else if (location.hash.includes("island")) open.click();
   ready.length && Promise.all(ready).then(shadow);
@@ -2345,6 +2596,9 @@ async function init() {
       scenes,
       release,
       camera: {
+        director: director.active,
+        style: director.style,
+        shot: director.shot,
         locked,
         pinned,
         marks: marks.length,
@@ -2417,6 +2671,7 @@ async function init() {
       last = performance.now();
     }
   };
+  director.lastInput = performance.now();
   requestAnimationFrame(loop);
 }
 function tour(i) {
@@ -2534,6 +2789,7 @@ function drawStage() {
 $("#launch").onclick = () => openStage(-1);
 $("#stage").onclick = (e) => {
   let el = (e.target as HTMLElement).closest("button");
+
   if (!el) return;
   let i = Number(el.dataset.i);
   switch (el.dataset.a) {
