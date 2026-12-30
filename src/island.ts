@@ -22,6 +22,7 @@ export function createIsland(
     cam = new T.PerspectiveCamera(38, 1, 0.12, 6800);
   const orbit = new OrbitControls(cam, canvas);
   orbit.enablePan = false;
+  orbit.screenSpacePanning = false;
   orbit.maxPolarAngle = 1.465;
   orbit.enabled = false;
   const sky = new T.HemisphereLight(0xfff8eb, 0xe2dada, 1.78),
@@ -139,6 +140,13 @@ export function createIsland(
     });
   }
   function position() {
+    // The overview behaves like the estate map. Stops remain anchored to the trail.
+    orbit.enablePan = overview;
+    orbit.zoomToCursor = overview;
+    orbit.touches.ONE = overview ? T.TOUCH.PAN : T.TOUCH.ROTATE;
+    orbit.touches.TWO = overview ? T.TOUCH.DOLLY_ROTATE : T.TOUCH.DOLLY_PAN;
+    orbit.mouseButtons.LEFT = overview ? T.MOUSE.PAN : T.MOUSE.ROTATE;
+    orbit.mouseButtons.RIGHT = T.MOUSE.ROTATE;
     const p = trail(s);
     p.y += station === 4 ? 1.7 : station === 2 ? 1.65 : 1.28;
     if (overview) {
@@ -316,6 +324,12 @@ export function createIsland(
           cam.position.y,
           elevation(cam.position.x, cam.position.z) + 1,
         );
+      if (overview) {
+        const before = orbit.target.clone();
+        orbit.target.x = T.MathUtils.clamp(before.x, -465, 465);
+        orbit.target.z = T.MathUtils.clamp(before.z, -465, 465);
+        cam.position.add(orbit.target).sub(before);
+      }
       orbit.update();
       const dark = night(),
         seasonId = season(),

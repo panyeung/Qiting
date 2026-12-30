@@ -1,3 +1,8 @@
+import { Director, styles, delays } from "./camera/director";
+import { Lens } from "./camera/lens";
+import { Transition, Occlusion } from "./camera/spatial";
+import { Rig, save, read, clamp } from "./camera/rig";
+import { input } from "./camera/input";
 import { covered, wingAt } from "./layout";
 import { pavilionFront, galleryHigh } from "./estate";
 import { Soundscape } from "./ambience";
@@ -102,7 +107,10 @@ $("main").append(canvas);
 scene.add(world);
 const projectFilm = projection(base);
 const control = new OrbitControls(cam, canvas);
-control.enableDamping = true;
+control.disconnect();
+const rig = new Rig(cam, control.target);
+const release = "3.5.4";
+
 control.maxPolarAngle = 1.52;
 control.minDistance = 3;
 control.maxDistance = 430;
@@ -176,7 +184,19 @@ let yaw = 0,
   eye = V(2, 1.65, 6),
   pitch = 0,
   keys = new Set<string>();
+let travel: Travel,
+  physics: Playground,
+  eyeLevel = 0;
 function home() {
+  if (travel) {
+    locked = pinned = false;
+    path = [];
+    resetPad();
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+  rig.mode = 0;
+  cam.fov = 25;
+  cam.updateProjectionMatrix();
   view = 0;
   paired = false;
   keepFocus = false;
@@ -190,6 +210,7 @@ function home() {
     )
     .add(control.target);
   control.update();
+  rig.sync();
   $("#move").innerHTML = "";
 }
 let island: ReturnType<typeof createIsland>,
@@ -202,7 +223,7 @@ function resize() {
   );
   renderer.setSize(innerWidth, innerHeight);
   if (outdoors) island.resize();
-  else if (!view) home();
+  else if (!view && !travel) home();
 }
 onresize = resize;
 resize();
@@ -222,9 +243,7 @@ function levels(n) {
 function upstairs(x, z) {
   return x >= -9.4 && x <= 16 && z >= -14 && (z <= -8 || (x >= 8 && z <= -1));
 }
-let travel: Travel,
-  physics: Playground,
-  eyeLevel = 0;
+
 let lines = [],
   guides = true,
   paired = false,
@@ -311,13 +330,7 @@ const shared = [
   ["桧木内汤", "hinoki"],
 ];
 function follow(i, both = false) {
-  home();
-  who = i;
-  paired = both;
-  view = 1;
-  control.enabled = false;
-  keepFocus = true;
-  show(-1);
+  enter(1, i, both);
 }
 function useItem(name, key) {
   let i = names.indexOf(name);
@@ -701,16 +714,32 @@ function show(n) {
   switch (n) {
     case 0:
       html =
+        '<div class="camModes">' +
         choices(
-          ["自由旋转", "跟随 " + p.name, "第一人称", "电影漫游", "等距俯视"],
+          ["俯瞰", "跟随 " + p.name, "第一人称", "远景欣赏", "自由飞行"],
           "view",
           view,
         ) +
-        "<p>拖动旋转，双指平移或缩放。第一人称使用方向键或 WASD 移动，拖动环顾。</p><hr>空间聚焦<br>" +
+        "</div>" +
+        btn("Mochi", "track", 0) +
+        btn("Pochi", "track", 1) +
+        btn("双人", "track", 2) +
+        btn("复位", "resetRig") +
+        btn("？", "helpRig") +
+        directorPanel() +
+        controlsPanel() +
+        (view === 2 || view === 4 ? btn("锁定鼠标", "mouseLook") : "") +
+        (view === 4 ? btn("升高", "rise", 1) + btn("降低", "rise", -1) : "") +
+        "<details><summary>操作指南</summary><p>俯瞰拖动平移，右键环绕。双指捏合缩放，扭转旋转，上下滑动调俯仰。双击角色跟随，跟随时双指上下调整构图。双击空地返回。</p><p>步行和飞行时左下摇杆移动，滑动环顾。双击地面步行。键盘 WASD 移动，Q/E 旋转或升降，Esc 释放鼠标。</p>" +
+        btn(memory.noHelp ? "开启提示" : "关闭提示", "toggleHelp") +
+        "</details>" +
+        settingsMenu() +
+        "<details><summary>空间聚焦</summary>" +
         choices(
           sites.map((q) => q.name),
           "focus",
-        );
+        ) +
+        "</details>";
       break;
     case 1:
       html =
@@ -937,9 +966,14 @@ function focus(i) {
     .copy(control.target)
     .add(V(2, 6, 10).multiplyScalar(Math.max(1, 0.87 / cam.aspect)));
   control.update();
+  rig.sync();
 }
 document.addEventListener("click", async (e) => {
   let el = (e.target as HTMLElement).closest("button");
+  if (el) {
+    gestures.cancelTap();
+    wake();
+  }
   if (!el) return;
   let a = el.dataset.a,
     i = Number(el.dataset.i),
@@ -1012,6 +1046,10 @@ document.addEventListener("click", async (e) => {
     case "close":
       return show(-1);
     case "menu":
+      if (skipMenu && i === 0) {
+        skipMenu = false;
+        return;
+      }
       return show(panel === i ? -1 : i);
     case "floor":
       if (i === 3) {
@@ -1050,28 +1088,99 @@ document.addEventListener("click", async (e) => {
       toast(p.name + " · 欢迎回来！");
       show(-1);
       return;
-    case "view":
-      home();
-      view = i;
-      control.enabled = i === 0 || i === 4;
-      if (i === 4) {
-        cam.position
-          .set(30, 31.65, 30)
-          .multiplyScalar(Math.max(1.1, 1.32 / cam.aspect));
-        control.update();
-      }
-      if (i === 2) {
-        levels(0);
-        eyeLevel = 0;
-        eye.set(4, 1.67, 6);
-        yaw = pitch = 0;
-        $("#move").innerHTML =
-          "<span></span>" +
-          btn("↑", "key", 0) +
-          "<span></span>" +
-          ["←", "↓", "→"].map((x, k) => btn(x, "key", k + 1)).join("");
-      }
+    case "defaults":
+      delete rig.options[rig.device + view];
+      save("settings", rig.options);
+      return show(0);
+    case "eventCam":
+      return follow(i % 2, i === 2);
+    case "playCamera":
+      return startDirector();
+    case "styleCam":
+      dp.style = i;
+      return persistDirector();
+    case "idleCam":
+      dp.delay = delays[i];
+      return persistDirector();
+    case "allowCam":
+      dp.allowed[i] = !dp.allowed[i];
+      return persistDirector();
+    case "paceCam":
+      dp.pace = [0.65, 1, 1.5][i];
+      return persistDirector();
+    case "driftCam":
+      dp.travel = [0, 0.5, 1][i];
+      return persistDirector();
+    case "eventsCam":
+      dp.events = !dp.events;
+      return persistDirector();
+    case "goHome":
+      return enter(0, who, false, true);
+    case "backRig":
+      return restorePose(recent.pop());
+    case "past": {
+      const p = recent[i];
+      recent.splice(i);
+      return restorePose(p);
+    }
+    case "lockRig":
+      lock(!locked);
       return show(-1);
+    case "north":
+      locked = false;
+      record();
+      blend.begin(cam, 0.6);
+      rig.stop();
+      rig.theta = yaw = 0;
+      return show(-1);
+    case "clean":
+      show(-1);
+      hideUI(true);
+      return;
+    case "photo":
+      lens.enabled = !lens.enabled;
+      if (lens.enabled) lens.focus = rig.radius;
+      return show(0);
+    case "snap":
+      return snapshot();
+    case "mark": {
+      const name =
+        ($("#markName") as HTMLInputElement).value.trim() ||
+        "机位 " + (marks.length + 1);
+      marks.push({ name, pose: pose(), auto: false });
+      return saveMarks();
+    }
+    case "recall":
+      record();
+      restorePose(marks[i].pose);
+      pinned = true;
+      return;
+    case "removeMark":
+      marks.splice(i, 1);
+      return saveMarks();
+    case "star":
+      marks[i].auto = !marks[i].auto;
+      return saveMarks();
+    case "track":
+      return follow(i % 2, i === 2);
+    case "resetRig":
+      return enter(view, who, paired, true);
+    case "helpRig":
+      return hint(true);
+    case "toggleHelp":
+      memory.noHelp = !memory.noHelp;
+      remember();
+      return show(0);
+    case "mouseLook":
+      show(-1);
+      return canvas
+        .requestPointerLock()
+        ?.catch(() => toast("浏览器不支持锁定，请拖动环顾"));
+    case "rise":
+      eye.y = clamp(eye.y + i * 2, 0.45, 65);
+      return;
+    case "view":
+      return enter(i);
     case "mode":
       mode = i;
       return show(i === 2 ? 3 : 2);
@@ -1283,25 +1392,837 @@ document.addEventListener("click", async (e) => {
   show(panel);
 });
 const ray = new T.Raycaster();
-let down, prev;
-canvas.onpointerdown = (e) => {
-  down = prev = [e.clientX, e.clientY];
-};
-canvas.onpointermove = (e) => {
-  if (onStage && prev) {
-    spin -= (e.clientX - prev[0]) * 0.009;
-    prev = [e.clientX, e.clientY];
+function settingsMenu() {
+  rig.mode = view;
+  const o = rig.settings;
+  return (
+    "<details><summary>操作偏好 · " +
+    (rig.device === "touch" ? "触屏" : "鼠标") +
+    "</summary>" +
+    ["x", "y"]
+      .map(
+        (k, i) =>
+          '<label><input type="checkbox" data-pref="' +
+          k +
+          '" ' +
+          (o[k] ? "checked" : "") +
+          ">反转 " +
+          k.toUpperCase() +
+          "</label>",
+      )
+      .join("") +
+    ["pan", "rotate", "zoom"]
+      .map(
+        (k, i) =>
+          '<label class="lensLine">' +
+          ["平移", "旋转", "缩放"][i] +
+          '<input type="range" data-pref="' +
+          k +
+          '" min=".2" max="2.5" step=".1" value="' +
+          Number(o[k]) +
+          '"></label>',
+      )
+      .join("") +
+    btn("恢复默认操作", "defaults") +
+    "</details>"
+  );
+}
+info.addEventListener("input", (e) => {
+  const t = e.target as HTMLInputElement,
+    k = t.dataset.pref;
+  if (!k) return;
+  rig.settings[k] = t.type === "checkbox" ? t.checked : Number(t.value);
+  save("settings", rig.options);
+});
+const blend = new Transition(),
+  cover = new Occlusion();
+const memory = read("modes", {});
+let path = [],
+  joyX = 0,
+  joyY = 0,
+  joystick = false;
+const pad = document.createElement("div");
+pad.id = "joy";
+pad.innerHTML = "<i></i>";
+pad.hidden = true;
+document.body.append(pad);
+function resetPad() {
+  joyX = joyY = 0;
+  joystick = false;
+  pad.hidden = true;
+}
+const director = new Director();
+const dp = director.prefs;
+function directorPanel() {
+  return (
+    btn("自动观赏 · " + styles[dp.style], "playCamera") +
+    '<details id="cinema"><summary>自动观赏设置</summary>' +
+    choices(styles, "styleCam", dp.style) +
+    "<p>闲置启动</p>" +
+    choices(
+      ["关闭", "30 秒", "1 分", "3 分", "5 分", "10 分"],
+      "idleCam",
+      delays.indexOf(dp.delay),
+    ) +
+    "<p>允许自动启动的视角</p>" +
+    ["俯瞰", "跟随", "步行", "远景", "飞行"]
+      .map((x, i) => btn(x, "allowCam", i, dp.allowed[i]))
+      .join("") +
+    "<p>镜头时长</p>" +
+    choices(["短", "标准", "长"], "paceCam", [0.65, 1, 1.5].indexOf(dp.pace)) +
+    "<p>运镜幅度</p>" +
+    choices(
+      ["静止", "轻缓", "标准"],
+      "driftCam",
+      [0, 0.5, 1].indexOf(dp.travel),
+    ) +
+    "<p>" +
+    btn(dp.events ? "关闭事件提示" : "开启事件提示", "eventsCam") +
+    "</p><p>Tab 开始观赏，触摸、移动鼠标或按键即可退出。固定模式保持当前构图。</p></details>"
+  );
+}
+function persistDirector() {
+  director.persist();
+  show(0);
+  ($("#cinema") as HTMLDetailsElement).open = true;
+}
+function startDirector() {
+  if (
+    locked ||
+    lens.enabled ||
+    placing ||
+    editing ||
+    onStage ||
+    outdoors ||
+    !travel
+  )
+    return toast("请先退出锁定、摄影或编辑");
+  remember();
+  show(-1);
+  path = [];
+  keys.clear();
+  rig.stop();
+  blend.seconds = 0;
+  gestures.cancelTap();
+  if (document.pointerLockElement) document.exitPointerLock();
+  director.start(view === 1 ? who : -1);
+  document.body.classList.add("watching");
+}
+function wake() {
+  director.lastInput = performance.now();
+  if (!director.active) return;
+  director.stop();
+  document.body.classList.remove("watching");
+  if (blend.seconds && view !== 2 && view !== 4) {
+    const d = cam.getWorldDirection(V());
+    rig.center
+      .copy(cam.position)
+      .addScaledVector(d, Math.min(rig.radius, cam.position.length() + 4));
+    rig.sync();
+  }
+  blend.seconds = 0;
+  rig.stop();
+}
+for (const event of [
+  "pointerdown",
+  "keydown",
+  "wheel",
+  "pointermove",
+  "visibilitychange",
+]) {
+  document.addEventListener(
+    event,
+    (e) => {
+      if (
+        event === "pointermove" &&
+        !(e as PointerEvent).movementX &&
+        !(e as PointerEvent).movementY
+      )
+        return;
+      const was = director.active;
+      wake();
+      if (
+        was &&
+        (event === "pointerdown" || event === "keydown" || event === "wheel")
+      ) {
+        if (e.cancelable) e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    },
+    { capture: true, passive: false },
+  );
+}
+let lastEvent = "",
+  nextEvent = 0;
+function direct(now, dt) {
+  const w = travel.walkers;
+  if (
+    director.due(
+      now,
+      view,
+      locked ||
+        pinned ||
+        lens.enabled ||
+        panel >= 0 ||
+        editing ||
+        placing ||
+        mode === 2 ||
+        !!path.length ||
+        keys.size > 0 ||
+        gestures.busy() ||
+        !!document.pointerLockElement,
+    )
+  )
+    startDirector();
+  if (!director.active) {
+    const event = w.map((a) => a.active?.key || "").join("|");
+    if (
+      lastEvent !== event &&
+      event !== "|" &&
+      now > nextEvent &&
+      dp.events &&
+      !locked &&
+      !lens.enabled &&
+      !editing &&
+      !placing &&
+      panel < 0 &&
+      view === 0
+    ) {
+      const i = w[0].active ? 0 : 1;
+      const duo = w.every((a) => !!a.active);
+      toast("");
+      msg.innerHTML = btn(
+        esc((duo ? "Mochi 与 Pochi" : names[i]) + " · " + w[i].phase) +
+          "　跟随 ↗",
+        "eventCam",
+        duo ? 2 : i,
+      );
+      nextEvent = now + 45000;
+    }
+    lastEvent = event;
     return;
   }
-  if (!prev || view !== 2) return;
-  yaw -= (e.clientX - prev[0]) * 0.005;
-  pitch = T.MathUtils.clamp(pitch - (e.clientY - prev[1]) * 0.005, -1.35, 1.35);
-  prev = [e.clientX, e.clientY];
-};
-canvas.onpointerup = (e) => {
-  prev = null;
+  if (now >= director.next) {
+    const h = hourOf(v),
+      close = folk[0].p.position.distanceTo(folk[1].p.position) < 6;
+    const shot = director.choose(now, {
+      night: h < 6 || h >= 19,
+      rain: v.weather === 1,
+      sunset: h >= 16 && h < 19,
+      close,
+      active: w.some((a) => a.walk || (a.active && a.active.mode !== "lie")),
+      rest: w.some((a) => a.active?.mode === "lie"),
+      preferred: director.preferred,
+      energy: v.people.map((p) => p.energy),
+      fun: v.people.map((p) => p.fun),
+      marks: marks.flatMap((m, i) => (m.auto ? [i] : [])),
+    });
+    if (shot === "fixed") return;
+    const old = cam.clone();
+    if (shot.startsWith("mark")) {
+      const p = marks[+shot.slice(4)].pose;
+      restorePose({ ...p, photo: null });
+      pinned = true;
+    } else if (shot === "duo" || shot.startsWith("actor")) {
+      const id = shot === "duo" ? who : +shot.slice(5);
+      enter(1, id, shot === "duo", true);
+      const sleep = w[id].active?.mode === "lie";
+      rig.theta = (Math.random() - 0.5) * 1.45;
+      rig.el = sleep ? 0.75 : 0.24 + Math.random() * 0.22;
+      rig.radius = (sleep ? 6.4 : 8.4) * Math.max(1, 0.72 / cam.aspect);
+    } else {
+      enter(shot === "garden" ? 3 : 0, who, false, true);
+      if (shot === "lake") {
+        rig.center.set(-6, 0.6, 6);
+        rig.radius = 32;
+        rig.el = 0.25;
+        rig.theta = -0.64;
+      }
+      if (shot === "porch") {
+        rig.center.set(14, 1.35, 4.55);
+        rig.radius = 15;
+        rig.el = 0.14;
+        rig.theta = 1.47;
+      }
+    }
+    blend.begin(old, director.style === 2 ? 1.2 : 2.5);
+  }
+  if (!pinned) rig.theta += director.speed * dt;
+}
+
+const lens = new Lens();
+const marks = read("marks", []);
+const recent: ReturnType<typeof pose>[] = [];
+let locked = false,
+  pinned = false,
+  previousPose,
+  lastGood;
+function lock(value) {
+  locked = value;
+  rig.stop();
+  keys.clear();
+  resetPad();
+  path = [];
+  blend.seconds = 0;
+  if (value) show(-1);
+  toast(value ? "镜头已锁定 · 在镜头菜单中解锁" : "镜头已解锁");
+}
+function record(p = pose()) {
+  const last = recent.at(-1);
+  if (
+    last &&
+    last.view === p.view &&
+    last.who === p.who &&
+    last.paired === p.paired &&
+    Math.abs(p.theta - last.theta) < 0.08 &&
+    Math.abs(p.el - last.el) < 0.06 &&
+    Math.abs(p.radius - last.radius) < 0.5 &&
+    Math.abs(p.yaw - last.yaw) < 0.1 &&
+    Math.abs(p.pitch - last.pitch) < 0.1 &&
+    Math.abs(p.fov - last.fov) < 1 &&
+    V().fromArray(p.center).distanceTo(V().fromArray(last.center)) < 0.7 &&
+    V().fromArray(p.eye).distanceTo(V().fromArray(last.eye)) < 0.6
+  )
+    return;
+  recent.push(p);
+  if (recent.length > 10) recent.shift();
+}
+function restorePose(p) {
+  if (!p) return toast("没有更早的镜头");
+  enter(p.view, p.who, p.paired, false, p);
+}
+function controlsPanel() {
+  const slider = (title, key, min, max, step, n) =>
+    '<label class="lensLine">' +
+    title +
+    '<input type="range" aria-label="' +
+    title +
+    '" data-lens="' +
+    key +
+    '" min="' +
+    min +
+    '" max="' +
+    max +
+    '" step="' +
+    step +
+    '" value="' +
+    Number(n) +
+    '"></label>';
+  return (
+    '<div class="camTools">' +
+    btn("全景", "goHome") +
+    btn("返回", "backRig") +
+    btn("正北", "north") +
+    btn(locked ? "解锁" : "锁定", "lockRig", 0, locked) +
+    btn("隐藏界面", "clean") +
+    "</div>" +
+    "<details " +
+    (lens.enabled ? "open" : "") +
+    "><summary>摄影 · " +
+    (lens.enabled ? "已开启" : "关闭") +
+    "</summary>" +
+    btn(lens.enabled ? "关闭摄影" : "开启摄影", "photo") +
+    (lens.enabled
+      ? slider("焦距 mm", "mm", 10, 145, 1, cam.getFocalLength()) +
+        slider("焦点 m", "focus", 0.5, 160, 0.5, lens.focus) +
+        slider("景深模糊", "blur", 0, 10, 0.25, lens.blur) +
+        slider("曝光 EV", "ev", -2, 2, 0.1, lens.ev) +
+        btn("保存照片", "snap")
+      : "") +
+    "</details>" +
+    '<details id="book"><summary>收藏机位 · ' +
+    marks.length +
+    '</summary><input id="markName" maxlength="32" placeholder="机位名称" aria-label="机位名称">' +
+    btn("收藏", "mark") +
+    marks
+      .map(
+        (m, i) =>
+          "<div>" +
+          btn(esc(m.name), "recall", i) +
+          btn(m.auto ? "★" : "☆", "star", i) +
+          btn("移除", "removeMark", i) +
+          "</div>",
+      )
+      .join("") +
+    "<p>★ 允许自动观赏使用。收藏仅保存在当前浏览器。</p></details>" +
+    "<details><summary>镜头历史 · " +
+    recent.length +
+    "</summary>" +
+    recent
+      .map((r, i) =>
+        btn(
+          i +
+            1 +
+            " · " +
+            ["俯瞰", names[r.who], "步行", "远景", "飞行"][r.view],
+          "past",
+          i,
+        ),
+      )
+      .reverse()
+      .join("") +
+    "</details>"
+  );
+}
+function saveMarks() {
+  if (!save("marks", marks)) toast("浏览器未允许保存，仅本次可用");
+  show(0);
+  ($("#book") as HTMLDetailsElement).open = true;
+}
+info.addEventListener("input", (e) => {
+  const t = e.target as HTMLInputElement,
+    k = t.dataset.lens;
+  if (!k) return;
+  if (k === "mm") {
+    cam.setFocalLength(+t.value);
+    cam.updateProjectionMatrix();
+  } else if (["ev", "focus", "blur"].includes(k)) lens[k] = +t.value;
+});
+function hideUI(yes: boolean) {
+  document.body.classList.toggle("camClean", yes);
+}
+function snapshot() {
+  lens.render(renderer, scene, cam);
+  const out = document.createElement("canvas");
+  out.width = canvas.width;
+  out.height = canvas.height;
+  const ctx = out.getContext("2d"),
+    night = document.body.classList.contains("night");
+  const sky = ctx.createRadialGradient(
+    out.width * 0.5,
+    out.height * 0.5,
+    0,
+    out.width * 0.5,
+    out.height * 0.5,
+    Math.hypot(out.width, out.height) * 0.5,
+  );
+  sky.addColorStop(0, night ? "#61728b" : "#fff9e9");
+  sky.addColorStop(1, night ? "#16283d" : "#c8d8d0");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, out.width, out.height);
+  ctx.drawImage(canvas, 0, 0);
+  out.toBlob((b) => {
+    if (b) download(b, "Qiting-" + Date.now() + ".png");
+    else toast("浏览器未允许导出");
+  });
+}
+let longTimer,
+  skipMenu = false;
+document.addEventListener(
+  "pointerdown",
+  (e) => {
+    if (document.body.classList.contains("camClean")) {
+      hideUI(false);
+      e.stopPropagation();
+      return;
+    }
+    if ((e.target as Element).closest('[data-a=menu][data-i="0"]')) {
+      longTimer = setTimeout(() => {
+        skipMenu = true;
+        enter(view, who, paired, true);
+        setTimeout(() => (skipMenu = false), 800);
+      }, 500);
+    }
+  },
+  true,
+);
+for (const k of ["pointerup", "pointercancel"])
+  document.addEventListener(k, () => clearTimeout(longTimer), true);
+
+function pose() {
+  return {
+    view,
+    who,
+    paired,
+    floor,
+    center: rig.center.toArray(),
+    theta: rig.theta,
+    el: rig.el,
+    radius: rig.radius,
+    lift: rig.lift,
+    eye: eye.toArray(),
+    eyeLevel,
+    yaw,
+    pitch,
+    fov: cam.fov,
+    photo: {
+      enabled: lens.enabled,
+      blur: lens.blur,
+      ev: lens.ev,
+      focus: lens.focus,
+    },
+  };
+}
+function remember() {
+  if (director.active || outdoors || onStage || !travel) return;
+  memory[view] = pose();
+  memory.last = view;
+  save("modes", memory);
+}
+function enter(i: number, id = who, both = false, reset = false, exact = null) {
+  locked = pinned = false;
+  if (!exact && !director.active) record();
+  const old = view;
+  gestures.cancelTap();
+  if (!exact) remember();
+  blend.begin(cam, reset || i === old ? 0.6 : 0.8);
+  if (document.pointerLockElement) document.exitPointerLock();
+  path = [];
+  resetPad();
+  keys.clear();
+  rig.stop();
+  const p = exact || (!reset && memory[i]);
+  home();
+  view = rig.mode = i;
+  who = id;
+  paired = both;
+  levelsIf(p?.floor ?? 0);
+  if (i === 1) {
+    rig.lift = 0.84;
+    rig.theta = 0.05;
+    rig.el = 0.36;
+    rig.radius = 7.9 * Math.max(1, 0.77 / cam.aspect);
+    keepFocus = true;
+  }
+  if (i === 2) {
+    eye.set(4, 1.67, 6);
+    eyeLevel = 0;
+    yaw = pitch = 0;
+    cam.fov = 58;
+  }
+  if (i === 3) {
+    rig.center.set(0, 1.7, 0);
+    rig.radius = Math.min(340, Math.max(82, 99 / cam.aspect));
+    rig.el = 0.46;
+  }
+  if (i === 4) {
+    eye.set(-4, 9, 17);
+    yaw = -0.22;
+    pitch = -0.34;
+    cam.fov = 44;
+  }
+  if (
+    p &&
+    p.view === i &&
+    Array.isArray(p.center) &&
+    Array.isArray(p.eye) &&
+    [
+      ...p.center,
+      ...p.eye,
+      p.theta,
+      p.el,
+      p.radius,
+      p.lift,
+      p.yaw,
+      p.pitch,
+      p.fov,
+    ].every(Number.isFinite)
+  ) {
+    rig.center.fromArray(p.center);
+    rig.theta = p.theta;
+    rig.el = p.el;
+    rig.radius = p.radius;
+    rig.lift = p.lift;
+    eye.fromArray(p.eye);
+    eyeLevel = p.eyeLevel;
+    yaw = p.yaw;
+    pitch = p.pitch;
+    cam.fov = p.fov;
+    if (exact && p.photo) {
+      lens.enabled = p.photo.enabled;
+      lens.blur = p.photo.blur;
+      lens.ev = p.photo.ev;
+      lens.focus = p.photo.focus;
+    }
+    if (i === 2 && !travel.plan.clear(point(eye.x, eye.z, eyeLevel))) {
+      eye.set(4, 1.67, 6);
+      eyeLevel = 0;
+    }
+  }
+  if (i === 2) levelsIf(0);
+  cam.updateProjectionMatrix();
+  if (i === 1) rig.center.copy(folk[id].p.position).add(V(0, rig.lift, 0));
+  show(-1);
+  hint();
+}
+function hint(force = false) {
+  if ((director.active || lens.enabled || memory.noHelp) && !force) return;
+  const key = "seen" + view + rig.device;
+  if (!force && memory[key]) return;
+  memory[key] = true;
+  const mobile = rig.device === "touch";
+  toast(
+    [
+      mobile ? "拖动平移 · 双指旋转或俯仰" : "拖动平移 · 右键环绕 · 滚轮缩放",
+      "环绕 " + names[who] + " · 双指上下调构图 · 双击空地退出",
+      mobile
+        ? "左下按住移动 · 滑动环顾 · 双击地面行走"
+        : "WASD 行走 · 拖动环顾 · 双击地面行走",
+      "拖动环绕 · 缩放看全庭",
+      mobile
+        ? "左下移动 · 滑动环顾 · 镜头菜单升降"
+        : "WASD 飞行 · Q/E 升降 · 拖动环顾",
+    ][view],
+  );
+}
+function selectAt(x, y, double) {
+  ray.setFromCamera(
+    new T.Vector2((x * 2) / innerWidth - 1, 1 - (y * 2) / innerHeight),
+    cam,
+  );
+  const hit = ray.intersectObjects(
+    folk.filter((a) => a.p.visible).map((a) => a.p),
+    true,
+  )[0];
+  if (hit) {
+    const id = folk.findIndex((a) => a.p.getObjectById(hit.object.id));
+    if (double) follow(id);
+    else {
+      who = id;
+      show(1);
+    }
+    return;
+  }
+  if (!double) return;
+  if (view === 1) return enter(0);
+  const q = rig.ground(
+    x,
+    y,
+    (view === 2 ? eyeLevel : floor === 2) ? 4.53 : 0.15,
+  );
+  if (!q) return;
+  if (view === 2) {
+    const dest = travel.plan.closest(point(q.x, q.z, eyeLevel), 1);
+    path =
+      (dest && travel.plan.path(point(eye.x, eye.z, eyeLevel), dest)) || [];
+    toast(path.length ? "开始步行 · 手动移动可取消" : "请选择可到达的地面");
+  } else if (view === 0) {
+    record();
+    pinned = false;
+    blend.begin(cam, 0.6);
+    rig.center.copy(q);
+    rig.radius = Math.min(rig.radius, 18);
+  }
+}
+function walk(dt) {
+  let x = +keys.has("d") - +keys.has("a") + joyX,
+    z = +keys.has("s") - +keys.has("w") + joyY;
+  const flight = view === 4;
+  yaw += (+keys.has("arrowleft") - +keys.has("arrowright")) * dt;
+  if (!flight) yaw += (+keys.has("q") - +keys.has("e")) * dt;
+  const delta = V(x, 0, z)
+    .clampLength(0, 1)
+    .applyAxisAngle(V(0, 1, 0), yaw)
+    .multiplyScalar(dt * (flight ? 8 : 3));
+  if (x || z) path = [];
+  if (flight) {
+    eye.add(delta);
+    eye.y = clamp(eye.y + (+keys.has("e") - +keys.has("q")) * dt * 6, 0.45, 65);
+    eye.x = clamp(eye.x, -53, 53);
+    eye.z = clamp(eye.z, -45, 45);
+  } else {
+    if (path.length) {
+      const p = path[0];
+      delta.set(p.x - eye.x, 0, p.z - eye.z).clampLength(0, dt * 3);
+    }
+    const before = eye.clone();
+    if (delta.lengthSq())
+      for (let k = 0; k < 4; k++)
+        for (const axis of ["x", "z"]) {
+          const step = travel.plan.step(
+            point(eye.x, eye.z, eyeLevel),
+            eye.x + (axis === "x" ? delta.x / 4 : 0),
+            eye.z + (axis === "z" ? delta.z / 4 : 0),
+          );
+          if (
+            !step ||
+            (!step.l &&
+              Math.abs(step.z + 5) < 0.54 &&
+              Math.abs(step.x - 4) < 1.33 &&
+              openness < 0.82)
+          )
+            continue;
+          eyeLevel = step.l;
+          eye.set(step.x, height(step) + 1.54, step.z);
+        }
+    if (path.length) {
+      if (Math.hypot(path[0].x - eye.x, path[0].z - eye.z) < 0.06) path.shift();
+      else if (dt > 0 && before.distanceTo(eye) < 0.0001) {
+        path = [];
+        toast("通道被阻挡，请检查门或家具");
+      }
+    }
+  }
+  cam.position.copy(eye);
+  cam.rotation.set(pitch, yaw, 0, "YXZ");
+  cam.updateMatrixWorld();
+}
+function renderRig(dt) {
+  rig.mode = view;
+  if (view === 2 || view === 4) walk(dt);
+  else {
+    if (!gestures.busy()) rig.coast(dt);
+    rig.theta += (+keys.has("e") - +keys.has("q")) * dt;
+    const x = +keys.has("d") - +keys.has("a"),
+      z = +keys.has("s") - +keys.has("w");
+    if (view === 0 && (x || z)) rig.pan(-x * dt * 350, -z * dt * 350);
+    let fit = 0;
+    if (view === 1) {
+      const u = folk[who].p.position.clone(),
+        other = folk[1 - who].p.position,
+        dist = other.distanceTo(u);
+      const w = travel.walkers[who];
+      if (paired) {
+        u.lerp(other, 0.5);
+        fit = Math.min(
+          350,
+          ((dist + 2.2) * 0.53) /
+            (Math.tan((cam.fov * Math.PI) / 360) * Math.min(1, cam.aspect)),
+        );
+      }
+      levelsIf(
+        paired && Math.abs(other.y - folk[who].p.position.y) > 2
+          ? 2
+          : u.y > 3.1 || w.pos.l
+            ? 2
+            : wingAt(u.x, u.z, 1.4) >= 0 ||
+                covered(u.x, u.z) ||
+                (u.z < -0.5 && u.x > -9)
+              ? 1
+              : 0,
+      );
+      u.y += rig.lift - (w.active?.mode === "lie" ? 0.55 : 0);
+      rig.center.lerp(u, keepFocus ? 1 : 1 - Math.exp(-dt * 12));
+      keepFocus = false;
+    }
+    const selected = rig.radius;
+    rig.radius = Math.max(fit, selected);
+    rig.draw();
+    rig.radius = selected;
+  }
+  blend.apply(cam);
+  const roots =
+    view === 1 || (view === 0 && rig.radius < 45)
+      ? [base, upper, walls, roof, eaves, garden, ...items]
+      : [];
+  cover.update(cam, rig.center, roots, dt, view);
+}
+
+window.addEventListener("pagehide", remember);
+document.addEventListener("mousemove", (e) => {
+  if (
+    !locked &&
+    document.pointerLockElement === canvas &&
+    (view === 2 || view === 4)
+  )
+    rotate(e.movementX, e.movementY);
+});
+function rotate(dx, dy) {
+  const o = rig.settings;
+  dx *= o.x ? -1 : 1;
+  dy *= o.y ? -1 : 1;
+  if (view === 2 || view === 4) {
+    yaw -= dx * 0.005 * o.rotate;
+    pitch = clamp(pitch - dy * 0.005 * o.rotate, -1.45, 1.45);
+  } else rig.rotate(-dx * 0.006, dy * 0.005);
+}
+function zoomAt(x, y, n) {
+  if (view === 2 || view === 4) {
+    cam.fov = clamp(cam.fov * Math.exp(n * rig.settings.zoom), 18, 85);
+    cam.updateProjectionMatrix();
+  } else rig.zoom(x, y, n);
+}
+const gestures = input(canvas, {
+  enabled: () => !outdoors && !!travel && (!locked || onStage),
+  begin(e) {
+    previousPose = pose();
+    rig.mode = view;
+    rig.device = e.pointerType === "touch" ? "touch" : "mouse";
+    blend.seconds = 0;
+    rig.stop();
+  },
+  drag(dx, dy, b) {
+    if (previousPose) {
+      record(previousPose);
+      previousPose = null;
+    }
+    pinned = false;
+    if (onStage) {
+      spin -= dx * 0.009;
+      return;
+    }
+    if (document.pointerLockElement === canvas) return;
+    if (view === 0 && b !== 2)
+      rig.pan(dx * (rig.settings.x ? -1 : 1), dy * (rig.settings.y ? -1 : 1));
+    else rotate(dx, dy);
+  },
+  two(x, y, dx, dy, angle, scale) {
+    if (previousPose) {
+      record(previousPose);
+      previousPose = null;
+    }
+    pinned = false;
+    if (onStage) return;
+    if (view === 1 && dy) {
+      rig.lift = clamp(
+        rig.lift + dy * 0.009 * (rig.settings.y ? -1 : 1),
+        -0.25,
+        2.2,
+      );
+      dy = 0;
+    }
+    if (angle || dy) rotate(-angle / 0.006, dy);
+    if (scale) zoomAt(x, y, scale);
+    if (view === 0 && dx && scale) rig.pan(dx * (rig.settings.x ? -1 : 1), 0);
+  },
+  zoom(x, y, n) {
+    if (Math.abs(rig.motion.zoom) < 0.0001) record();
+    pinned = false;
+    if (!onStage) {
+      rig.mode = view;
+      blend.seconds = 0;
+      zoomAt(x, y, n);
+    }
+  },
+  tap(x, y, double) {
+    if (onStage) return;
+    if ((double || view === 2 || view === 4) && !editing && !placing)
+      return selectAt(x, y, double);
+    singleTap({ clientX: x, clientY: y });
+  },
+  hold() {
+    if (joystick) pad.hidden = false;
+  },
+  stick(e, dx, dy, phase) {
+    if (phase === "end") {
+      resetPad();
+      return false;
+    }
+    if (onStage || e.pointerType !== "touch" || !(view === 2 || view === 4))
+      return false;
+    if (phase === "start") {
+      joystick =
+        e.clientX < innerWidth * 0.38 && e.clientY > innerHeight * 0.56;
+      pad.style.left = e.clientX + "px";
+      pad.style.top = e.clientY + "px";
+    }
+    if (!joystick) return false;
+    if (phase === "move") {
+      pad.hidden = false;
+      const r = Math.max(36, Math.hypot(dx, dy));
+      joyX = dx / r;
+      joyY = dy / r;
+      (pad.firstElementChild as HTMLElement).style.transform =
+        "translate(" + joyX * 30 + "px," + joyY * 30 + "px)";
+    }
+    return true;
+  },
+  release() {
+    resetPad();
+  },
+});
+function singleTap(e) {
   if (onStage || outdoors || view === 2) return;
-  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
   ray.setFromCamera(
     new T.Vector2(
       (e.clientX / innerWidth) * 2 - 1,
@@ -1366,8 +2287,43 @@ canvas.onpointerup = (e) => {
       return;
     toast(names[who] + " · 前往选定位置");
   }
+}
+onkeydown = (e) => {
+  if (
+    outdoors ||
+    onStage ||
+    e.target instanceof HTMLInputElement ||
+    e.ctrlKey ||
+    e.metaKey ||
+    e.altKey
+  )
+    return;
+  const k = e.key.toLowerCase();
+  if (k === "tab" && !e.repeat && panel < 0) {
+    e.preventDefault();
+    return startDirector();
+  }
+  if (k === "h" && !e.repeat)
+    return hideUI(!document.body.classList.contains("camClean"));
+  if (k === "escape" && !e.repeat) {
+    if (document.pointerLockElement) return document.exitPointerLock();
+    if (document.body.classList.contains("camClean")) return hideUI(false);
+    if (panel >= 0) return show(-1);
+    if (!locked) return restorePose(recent.pop());
+  }
+  if (locked) return;
+  if (k === " ") {
+    e.preventDefault();
+    if (!e.repeat) follow(who, paired);
+    return;
+  }
+  if (!keys.size && "wasdqe".includes(k)) {
+    record();
+    pinned = false;
+    blend.seconds = 0;
+  }
+  keys.add(k);
 };
-onkeydown = (e) => keys.add(e.key.toLowerCase());
 onkeyup = (e) => keys.delete(e.key.toLowerCase());
 onblur = () => keys.clear();
 $("#move").onpointerdown = (e) => {
@@ -1524,95 +2480,26 @@ function loop(now) {
     }
     flakes.geometry.attributes.position.needsUpdate = true;
   }
-  if (view === 1) {
-    let u = folk[who].p.position.clone();
-    let dist = folk[0].p.position.distanceTo(folk[1].p.position);
-    let joint =
-      paired &&
-      dist < 5 &&
-      Math.abs(folk[0].p.position.y - folk[1].p.position.y) < 1.5;
-    if (joint) u.lerp(folk[1 - who].p.position, 0.5);
-    let w = travel.walkers[who];
-    levelsIf(
-      u.y > 3.1 || w.pos.l
-        ? 2
-        : wingAt(u.x, u.z, 1.4) >= 0 ||
-            covered(u.x, u.z) ||
-            (u.z < -0.5 && u.x > -9)
-          ? 1
-          : 0,
-    );
-    let zoom = Math.max(1, (joint ? (dist + 1.9) / 3 : 0.77) / cam.aspect);
-    let offset = V(
-      0.38,
-      w.active?.mode === "lie" ? 6.7 : 3.31,
-      7.4,
-    ).multiplyScalar(zoom);
-    if (w.active?.mode === "type")
-      offset.set(2.2, 3.75, 6.7).multiplyScalar(zoom);
-    if (w.active?.key.startsWith("matcha"))
-      offset.set(1, 2.83, 7.7).multiplyScalar(zoom);
-    if (w.active?.key.startsWith("hinoki"))
-      offset.set(1.6, 3.37, 8.3).multiplyScalar(zoom);
-    if (w.active?.mode === "eat") {
-      const spin = w.blend * 2.91;
-      offset
-        .set(
-          7 * Math.sin(spin),
-          3.3 + 1.6 * Math.sin(w.blend * Math.PI),
-          7 * Math.cos(spin),
-        )
-        .multiplyScalar(zoom);
-    }
-    if (w.active?.key.startsWith("film"))
-      offset.set(0.5, 2.54, 6.5).multiplyScalar(zoom);
-    let target = u.clone().add(offset);
-    if (w.active?.key.startsWith("film")) u.z -= 1.05 * w.blend;
-    if (keepFocus) cam.position.copy(target);
-    else cam.position.lerp(target, Math.min(1, dt * 9));
-    keepFocus = false;
-    cam.lookAt(u.x, u.y + (w.active?.mode === "lie" ? 0.21 : 0.84), u.z);
-  } else if (view === 2) {
-    let x = +keys.has("d") - +keys.has("a"),
-      z = +keys.has("s") - +keys.has("w");
-    let delta = V(x, 0, z)
-      .applyAxisAngle(V(0, 1, 0), yaw)
-      .multiplyScalar(dt * 3);
-    for (let k = 0; k < 4; k++)
-      for (let axis of ["x", "z"]) {
-        const step = travel.plan.step(
-          point(eye.x, eye.z, eyeLevel),
-          eye.x + (axis === "x" ? delta.x / 4 : 0),
-          eye.z + (axis === "z" ? delta.z / 4 : 0),
-        );
-        if (
-          !step ||
-          (!step.l &&
-            Math.abs(step.z + 5) < 0.54 &&
-            Math.abs(step.x - 4) < 1.33 &&
-            openness < 0.82)
-        )
-          continue;
-        eyeLevel = step.l;
-        eye.set(step.x, height(step) + 1.54, step.z);
-      }
-    cam.position.copy(eye);
-    cam.rotation.set(pitch, yaw, 0, "YXZ");
-  } else if (view === 3) {
-    let d = Math.max(80, 99 / cam.aspect);
-    cam.position.set(
-      Math.sin(time * 0.12) * d,
-      d * 0.46,
-      Math.cos(time * 0.12) * d,
-    );
-    cam.lookAt(0, 1.7, 0);
-  } else control.update();
+  direct(now, dt);
+  if (!locked && !(director.active && director.style === 3)) {
+    renderRig(dt);
+    if (
+      !Number.isFinite(cam.position.length()) ||
+      cam.position.y < 0.1 ||
+      cam.position.length() > 410
+    ) {
+      if (lastGood) restorePose(lastGood);
+      else home();
+      blend.seconds = 0;
+      renderRig(0);
+    } else if (!blend.seconds) lastGood = pose();
+  }
   details(travel, time, dt);
   westLight.intensity = lights[13].intensity;
   const focus =
     view === 1
       ? travel.walkers[who].actual
-      : view === 2
+      : view === 2 || view === 4
         ? eye
         : view === 3
           ? { x: -6, y: 1, z: 7 }
@@ -1636,7 +2523,7 @@ function loop(now) {
   for (let a of folk) a.p.visible = !(floor === 1 && a.p.position.y > 3.2);
   pavilionFront.visible = galleryHigh.visible =
     view === 2 || (floor === 0 && view !== 1);
-  renderer.render(scene, cam);
+  lens.render(renderer, scene, cam);
 }
 function levelsIf(n) {
   if (n !== floor) levels(n);
@@ -1664,6 +2551,7 @@ async function init() {
   open.disabled = false;
   open.onclick = () => {
     if (onStage || outdoors) return;
+    cover.update(cam, rig.center, [], 0, 0);
     island ??= createIsland(
       canvas,
       world,
@@ -1685,6 +2573,15 @@ async function init() {
     resize();
     island.enter(v, folk);
   };
+  const lastMode = memory[memory.last];
+  if (
+    lastMode &&
+    [0, 1, 2, 3, 4].includes(lastMode.view) &&
+    [0, 1].includes(lastMode.who) &&
+    !location.hash
+  )
+    enter(lastMode.view, lastMode.who, lastMode.paired, false, lastMode);
+  if (!lastMode && !location.hash) hint();
   if (location.hash.includes("studio")) openStage(-1);
   else if (location.hash.includes("island")) open.click();
   ready.length && Promise.all(ready).then(shadow);
@@ -1697,7 +2594,32 @@ async function init() {
       source: "simulation",
       modes,
       scenes,
-      release: "3.4",
+      release,
+      camera: {
+        director: director.active,
+        style: director.style,
+        shot: director.shot,
+        locked,
+        pinned,
+        marks: marks.length,
+        recent: recent.length,
+        walking: path.length,
+        view,
+        who,
+        paired,
+        position: cam.position.toArray(),
+        target: rig.center.toArray(),
+        radius: rig.radius,
+        theta: rig.theta,
+        el: rig.el,
+        fov: cam.fov,
+        photo: {
+          enabled: lens.enabled,
+          blur: lens.blur,
+          ev: lens.ev,
+          focus: lens.focus,
+        },
+      },
       island: outdoors ? island.read() : { active: false },
       audio: sound.state(),
       lighting: lights.map((l, i) => ({
@@ -1749,6 +2671,7 @@ async function init() {
       last = performance.now();
     }
   };
+  director.lastInput = performance.now();
   requestAnimationFrame(loop);
 }
 function tour(i) {
@@ -1785,6 +2708,7 @@ function tour(i) {
       ),
     );
   control.update();
+  rig.sync();
 }
 
 $("#tour").innerHTML = [0, 12, 13, 14, 15, 5, 6, 10, 7, 8, 11, 4, 3, 9]
@@ -1834,9 +2758,7 @@ function perform(name, k) {
   let actor = folk[i];
   actor.clock = 0;
   actor.gesture = k;
-  home();
-  view = 1;
-  control.enabled = false;
+  follow(i);
   return true;
 }
 function openStage(i) {
@@ -1867,6 +2789,7 @@ function drawStage() {
 $("#launch").onclick = () => openStage(-1);
 $("#stage").onclick = (e) => {
   let el = (e.target as HTMLElement).closest("button");
+
   if (!el) return;
   let i = Number(el.dataset.i);
   switch (el.dataset.a) {

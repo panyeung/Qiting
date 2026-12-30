@@ -1,8 +1,8 @@
 # 交给 Muse 的指令
 
-请接手「栖庭 3.4 开发预览」。保留奶油色 Mochi 与戴黑色墨镜的粉色 Pochi，只允许这两位常驻居民。保留现有湖畔宅邸、双人动画、营造和本地存档。请先读 README.md、TEST_REPORT.md。不要覆盖已有站点和存档，也不要公开发布。
+请接手「栖庭 3.5.4 镜头开发预览」。保留奶油色 Mochi 与戴黑色墨镜的粉色 Pochi，只允许这两位常驻居民。保留现有湖畔宅邸、双人动画、营造和本地存档。请先读 CAMERA.md、README.md 及 TEST_REPORT.md。按 CAMERA.md 核对四个阶段的功能与真机手感。不要覆盖已有站点和存档，也不要公开发布。
 
-如果你能运行私有静态预览，请将 dist 作为网站根目录，以 index.html 为入口。一起保留 maps、audio、manifest.webmanifest、seal.svg 和 sw.js。需要 WebGL 2、内联 JavaScript 和图片加载权限，抛球还需 WebAssembly。若只能运行单页，使用另附的 Qiting-v3.4-preview.html 或源码包根目录 index.html。若不能执行，请说明具体限制，保留交接包。
+如果你能运行私有静态预览，请将 dist 作为网站根目录，以 index.html 为入口。一起保留 maps、audio、manifest.webmanifest、seal.svg 和 sw.js。需要 WebGL 2、内联 JavaScript 和图片加载权限，抛球还需 WebAssembly。若只能运行单页，使用另附的 Qiting-v3.5.4.html 或源码包根目录 index.html。若不能执行，请说明具体限制，保留交接包。
 
 请在隔离的预览地址测试。优先用 iPhone 的 Muse App 和 Safari 各打开一次，检查主宅、池塘、底栏和两位居民是否同时出现。点「海岛漫游」并依次打开飞瀑、花圃、湖畔和海岸，测试一起散步、浇水、切换季节及回庭。查看 window.MuseBridge.read().island.active；漫游期间庄园写指令暂停，回庭后再测试。若发生空屏，请记录设备、系统、打开方式、画面、错误与是否能读取 MuseBridge，勿附个人存档。
 
@@ -31,7 +31,7 @@ home.read().travel
 | home.play("Mochi","挥手") | 名称见 read().moves。击掌在双人剧场播放 |
 | home.propose("盆栽",-12,15) | 用户确认后在当前楼层尝试放置 |
 
-read().release 为 3.4。read().routine 提供模式、相伴时间与次数，模式索引见 read().modes 和 read().scenes。read().audio 返回镜头区域和声音开关，read().lighting 返回各区域当前灯光强度。声音由用户点按页面开启。
+read().release 为 3.5.4。read().camera 提供镜头模式、位置、跟随目标和自动观赏状态。read().routine 提供模式、相伴时间与次数，模式索引见 read().modes 和 read().scenes。read().audio 返回镜头区域和声音开关，read().lighting 返回各区域当前灯光强度。声音由用户点按页面开启。
 
 返回 true 只表示已接受指令。请轮询 read().travel，并检查每位居民的 phase、remaining、seat 和 action。seat 是待用座位，action 是当前活动。两个 action 分别为 matcha0、matcha1 且 remaining 为零时说明均已到达茶席。手记和生活状态来自本地模拟。
 
