@@ -85,7 +85,11 @@ const { chromium } = require("playwright-core"),
     const name = dir + "/full." + file.suggestedFilename().split(".").pop();
     await file.saveAs(name);
     assert(fs.statSync(name).size > 4096);
-    await p.waitForFunction(() => !MuseBridge.read().camera.recording);
+    await p.waitForFunction(
+      () =>
+        !MuseBridge.read().camera.recording &&
+        !document.getElementById("board").classList.contains("filming"),
+    );
     const after = await p.evaluate(() => MuseBridge.read().storyboard);
     assert(!after.playing && after.time > 3.9);
     assert.deepEqual(errors, []);

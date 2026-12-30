@@ -16,6 +16,10 @@ const timers = new Map(),
   messages = [];
 let trackStops = 0,
   requests = 0,
+  now = 0,
+  inStoryboard = false,
+  update,
+  timeoutMs,
   current;
 const track = {
   stop() {
@@ -28,8 +32,12 @@ const track = {
 const stream = { getTracks: () => [track], getVideoTracks: () => [track] };
 canvas.captureStream = () => stream;
 doc.querySelector = () => button;
-windowStub.setInterval = () => 11;
-windowStub.setTimeout = (f) => {
+windowStub.setInterval = (f) => {
+  update = f;
+  return 11;
+};
+windowStub.setTimeout = (f, ms) => {
+  timeoutMs = ms;
   timers.set(1, f);
   return 1;
 };
@@ -58,12 +66,21 @@ new Function(
   "document",
   "MediaRecorder",
   "clearTimeout",
+  "performance",
   bundle,
-)(api, windowStub, doc, TestRecorder, (id) => timers.delete(id));
+)(
+  api,
+  windowStub,
+  doc,
+  TestRecorder,
+  (id) => timers.delete(id),
+  { now: () => now },
+);
 const r = api.exports.recorder(
   canvas,
   (blob) => downloads.push(blob.size),
   (msg) => messages.push(msg),
+  () => inStoryboard,
 );
 r.start();
 button.onclick();
@@ -98,7 +115,8 @@ console.log(
 // End of a storyboard can happen before the first MediaRecorder chunk.
 r.start();
 const pendingRequests = requests;
-r.finishShortTake();
+r.finishShortTake({ includeNextFrame: true });
+assert.equal(timeoutMs, 2400);
 assert.equal(r.active(), true);
 assert.equal(requests, pendingRequests + 1);
 current.push("");
@@ -108,3 +126,64 @@ assert.equal(r.active(), false);
 assert.equal(downloads.at(-1), 9);
 assert.equal(timers.size, 0);
 console.log("Automatic end waits for a nonempty chunk and releases the stream");
+
+// Previous chunks do not contain the pose that the renderer is about to draw.
+r.start();
+current.push("first");
+const beforeEnd = requests;
+r.finishShortTake({ includeNextFrame: true });
+assert.equal(current.state, "recording", "stopped before the last frame");
+assert.equal(requests, beforeEnd + 1);
+assert.equal(timeoutMs, 500);
+button.onclick();
+current.push("");
+assert(r.active());
+current.push("last");
+assert.equal(r.active(), false);
+assert.equal(downloads.at(-1), 9);
+assert.equal(timers.size, 0);
+
+// Some browsers only flush the final data when stopped.
+r.start();
+current.push("saved");
+r.finishShortTake({ includeNextFrame: true });
+timers.get(1)();
+assert.equal(r.active(), false);
+assert.equal(downloads.at(-1), 5);
+assert.equal(timers.size, 0);
+
+// Losing the canvas while the final frame is pending must still stop now.
+r.start();
+current.push("before loss");
+const stopsBeforeLoss = trackStops;
+r.finishShortTake({ includeNextFrame: true });
+canvas.dispatchEvent(new Event("webglcontextlost"));
+assert.equal(r.active(), false);
+assert.equal(trackStops, stopsBeforeLoss + 1);
+assert.equal(downloads.at(-1), 11);
+assert.equal(timers.size, 0);
+console.log("Storyboard end requests the last frame even after earlier chunks");
+
+// The 30-second clock can run before the final draw of a five-shot board.
+r.start();
+current.push("camera");
+now += 30000;
+update();
+assert.equal(r.active(), false);
+assert.equal(timers.size, 0);
+inStoryboard = true;
+r.start();
+current.push("first");
+const beforeLimit = requests;
+now += 30000;
+update();
+assert(r.active(), "30-second limit preempted the last storyboard frame");
+assert.equal(requests, beforeLimit + 1);
+assert.equal(timeoutMs, 500);
+r.finishShortTake({ includeNextFrame: true });
+assert.equal(requests, beforeLimit + 1);
+current.push("last");
+assert.equal(downloads.at(-1), 9);
+assert.equal(r.active(), false);
+assert.equal(timers.size, 0);
+console.log("Only a storyboard drains its last frame at the recording limit");

@@ -117,10 +117,15 @@ const scene = new T.Scene(),
     preserveDrawingBuffer: true,
   });
 const canvas = renderer.domElement;
-const clip = recorder(canvas, download, (s) => {
-  if (board.active()) board.notify(s);
-  else toast(s);
-});
+const clip = recorder(
+  canvas,
+  download,
+  (s) => {
+    if (board.active()) board.notify(s);
+    else toast(s);
+  },
+  () => board.active(),
+);
 $("main").append(canvas);
 scene.add(world);
 scene.environment = probe();
