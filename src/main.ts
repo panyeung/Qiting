@@ -3078,6 +3078,7 @@ async function init() {
   open.disabled = false;
   open.onclick = () => {
     if (onStage || outdoors) return;
+    mirror.release();
     cover.update(cam, rig.center, [], 0, 0);
     island ??= createIsland(
       canvas,
@@ -3556,6 +3557,7 @@ function stageStill() {
   }
 }
 function openStage(i) {
+  mirror.release();
   if (board.active()) {
     board.close();
     terrace.close();
