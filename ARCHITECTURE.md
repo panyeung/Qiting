@@ -49,6 +49,8 @@
 - src/film.ts 将分镜按秒采样。剧场和 film.cjs 共用角色及独立湖景布景。摄影模式通过分块重绘输出高分辨率照片，不依赖视频文件。
 - src/sync.ts 对用户手动选择的个人 HTTPS 端点使用条件请求。默认不开启。替换存档前先校验并写备份。IndexedDB 通过同一事务提交主档与备份，写入时阻止自动保存重入。localStorage 降级路径见 replacement-test.cjs。服务配置见 cloud/README.md。
 - 恢复修改前备份也走 replaceWorld。读取并验证备份后，先快照当前庭院，再将两份状态写入当前版本的备份和主档。写入成功才刷新场景并清空编辑历史。恢复不推演离线时间，读取早期版本的备份时保留旧键。upgrade-test.cjs 覆盖写入失败、重试和再次恢复。
+- src/checkpoint.ts 在可写庭院的存档面板提供手动检查点。每个庭院保留一份独立的版本 3 快照，使用 world 的 421 至 423，降级时使用 localStorage 的 qitingEstate3421 至 qitingEstate3423。创建时采集居民位置并复制当前状态。导出只下载这份快照，云端和主档均不包含手动检查点。恢复前重新读取并校验，确认与面板显示的快照一致后调用 replaceWorld，检查点本身保持不变。
+- 更新和删除前比较面板快照与存储内容。IndexedDB 在同一读写事务内比较并修改，src/sync.ts 的 writeWorld 在事务提交后才报告成功。localStorage 只能先比较再写入，无法保证跨标签页原子性。无效数据或读取失败只提供重试，临时庭院不挂载检查点面板。
 
 ## 镜头
 
@@ -118,6 +120,7 @@
 | node preview.cjs | 渲染主宅全景 |
 | npm run check | 生活推演、路径与双人调度、物理、GLB 回读 |
 | npm run smoke | 手机宽度交互、WebAssembly、服务工作线程离线重载 |
+| npm run qa:checkpoint | 在两种本机存储上操作手动检查点，再从 3.7 和 4.2 检查同源升级 |
 | npm test | 昼夜、近景、楼层、页面接口、放置与撤销回归 |
 
 网页从程序化模型构建。GLB 和 Blender 是独立导出，修改后不会回写到 TypeScript。网页中导出 GLB 时只包含当前可见内容。完整静态建筑请使用 assets/Estate.glb。

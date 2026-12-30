@@ -32,7 +32,17 @@ export async function commitReplacement(
     }
     return;
   }
-  await new Promise<void>((resolve, reject) => {
+  await writeWorld(db, timeout, (worlds) => {
+    worlds.put(before, key + 10);
+    worlds.put(after, key);
+  });
+}
+
+// Resolve only after commit. A successful individual put() can still roll back.
+export function writeWorld(
+  db: IDBDatabase, timeout: number, write: (worlds: IDBObjectStore) => void,
+) {
+  return new Promise<void>((resolve, reject) => {
     const tx = db.transaction("world", "readwrite");
     const timer = setTimeout(() => {
       // If already committed, let the queued completion event decide.
@@ -42,9 +52,7 @@ export async function commitReplacement(
     tx.oncomplete = () => { clearTimeout(timer); resolve(); };
     tx.onabort = () => { clearTimeout(timer); reject(tx.error ?? Error("写入中断。")); };
     try {
-      const worlds = tx.objectStore("world");
-      worlds.put(before, key + 10);
-      worlds.put(after, key);
+      write(tx.objectStore("world"));
     } catch (error) {
       clearTimeout(timer);
       tx.abort();

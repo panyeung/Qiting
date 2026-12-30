@@ -139,6 +139,9 @@ async function check(mode) {
       mode + ": scene did not render: " + state.painted,
     );
     assert(state.colors >= 3, mode + ": uniform canvas");
+    await p.evaluate(() => document.querySelector('[data-a="menu"][data-i="6"]').click());
+    assert.equal(await p.locator("#checkpointPanel").count(), 0,
+      mode + ": temporary world exposed manual checkpoints");
     if (mode === "read-timeout") {
       const writes = await p.evaluate(() => {
         window.dispatchEvent(new Event("pagehide"));
@@ -146,7 +149,6 @@ async function check(mode) {
       });
       assert.deepEqual(writes, [], "temporary world overwrote an unread slot");
       await p.evaluate(() => {
-        document.querySelector('[data-a="menu"][data-i="6"]').click();
         document.querySelector('[data-a="slot"][data-i="0"]').click();
       });
       await p.waitForFunction(
