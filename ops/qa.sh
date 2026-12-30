@@ -19,6 +19,11 @@ if [[ "$fail" == 0 ]]; then
   run browser npm test
   run smoke npm run smoke
   run migration node migration-test.cjs
+  run upgrade node upgrade-test.cjs
+  run stage node stage-photo-test.cjs
+  run preview node feature-smoke.cjs
+  run walk node camera-walk.cjs
+  run camera node camera-test.cjs
 fi
 # Existing scripts write screenshots into /tmp.
 for f in /tmp/review3*.png /tmp/mobile31.png; do [[ ! -f "$f" ]] || cp "$f" artifacts/; done

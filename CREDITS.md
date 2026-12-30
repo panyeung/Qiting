@@ -16,3 +16,5 @@
 抛球使用 [Rapier 3D Compat 0.17.3](https://www.npmjs.com/package/@dimforge/rapier3d-compat/v/0.17.3)，采用 Apache-2.0 许可，见 RAPIER-LICENSE.txt。影院的无声山景由 src/cinema.ts 在本地绘制。
 
 3.2 新增原创器乐《湖畔暮色》和泉水环境声，使用 OpenAI Sound 生成。网页使用经响度调整或截取的 MP3 版本。雨、风、脚步与键盘声由 Web Audio 在运行时合成。音频仅在用户选择开启后播放。
+
+3.7 使用本项目程序化制作的绒毛、木纹、织物、植被、湖水、天空和茶具。分镜、照明、镜头及动作均由本地三维场景渲染。短片复用随源工程提供的 dusk.mp3 与 spring.mp3，调整音量、循环与淡入淡出。片名字形使用本机 Noto Serif CJK Bold 输出，字库未随包分发。四组 Poly Haven 原始贴图仍是 1024 × 1024，部分细节来自可平铺小纹理与实时着色。

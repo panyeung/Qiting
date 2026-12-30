@@ -1,5 +1,5 @@
 import { Rhythm } from "./routine";
-import { Plan, Spot, point, height, stairs } from "./nav";
+import { Plan, Spot, point, stairs } from "./nav";
 import { activities, Activity, spotFor } from "./activities";
 import { State, sites, log } from "./life";
 const { hypot, min, max, abs } = Math;
@@ -27,6 +27,7 @@ export class Walker {
     public i: number,
     public place: number,
     initial: Spot,
+    public plan: Plan,
   ) {
     this.pos = this.goal = initial;
   }
@@ -35,7 +36,7 @@ export class Walker {
       q = this.active;
     let x = this.pos.x,
       z = this.pos.z,
-      y = height(this.pos);
+      y = this.plan.height(this.pos);
     if (q) {
       x += (q.target.x - x) * t;
       z += (q.target.z - z) * t;
@@ -66,7 +67,7 @@ export class Travel {
           ? point(spawn.x, spawn.z, spawn.l)
           : spotFor(this.plan, p.dest, i, this.walkers[0]?.pos);
       if (!a) a = point(3.2 + i * 1.6, -3.8);
-      let w = new Walker(i, p.dest, a);
+      let w = new Walker(i, p.dest, a, this.plan);
       w.manual = spawn?.manual === true;
       this.walkers.push(w);
       let seat = this.options.find((q) => q.key === spawn?.seat);
@@ -110,10 +111,40 @@ export class Travel {
   get occupied() {
     return this.walkers.map((w) => w.active?.key || w.target?.key || "");
   }
+  safeLayout(items: any[]) {
+    const onExtension = this.walkers.filter(
+      (w) =>
+        this.plan.flightAt(w.pos) ||
+        (w.pos.l && this.plan.onDeck(w.pos.x, w.pos.z)),
+    );
+    if (!onExtension.length && !items.some((t) => t.k === 10)) return true;
+    const next = new Plan(items, this.v.door === 2);
+    // Completing a deck can turn a 3 m decoration into a 6 m flight. Never
+    // expand it through a resident even when the stair itself was not moved.
+    for (const w of this.walkers) {
+      if (onExtension.includes(w)) continue;
+      if (
+        next.flightAt(w.pos) ||
+        (this.plan.clear(w.pos) && !next.clear(w.pos))
+      )
+        return false;
+    }
+    return onExtension.every((w) => {
+      if (
+        !next.clear(w.pos) ||
+        abs(this.plan.height(w.pos) - next.height(w.pos)) > 0.24
+      )
+        return false;
+      if (!w.pos.l) return !!next.flightAt(w.pos);
+      // A platform may have several ways down. Keep at least one functioning exit.
+      return next.exitFrom(w.pos);
+    });
+  }
   replan() {
     this.plan = new Plan(this.v.items, this.v.door === 2);
     this.options = activities(this.v.items);
     for (let w of this.walkers) {
+      w.plan = this.plan;
       let changed = [w.active, w.target].some(
         (a) =>
           a?.key.startsWith("user") &&
@@ -232,13 +263,16 @@ export class Travel {
   passage = -1;
   priority() {
     const [a, b] = this.walkers;
-    const central = (q: Spot) => !q.l && stairs(q.x, q.z);
+    const central = (q: Spot) =>
+      !q.l && (stairs(q.x, q.z) || !!this.plan.flightAt(q));
     if (this.passage >= 0) {
       let leader = this.walkers[this.passage],
         q = leader.pos;
-      const landing = q.l
-        ? Math.hypot(q.x - 6, q.z + 12.5) < 2.06
-        : Math.hypot(q.x - 6, q.z + 6) < 1.71;
+      const landing =
+        this.plan.landing(q) ||
+        (q.l
+          ? Math.hypot(q.x - 6, q.z + 12.5) < 2.06
+          : Math.hypot(q.x - 6, q.z + 6) < 1.71);
       if (
         !leader.route.length ||
         (!landing && !central(q) && !leader.route.some(central))
@@ -315,7 +349,7 @@ export class Travel {
         }
         let op = other.actual;
         if (
-          abs(height(next) - op.y) < 1.65 &&
+          abs(this.plan.height(next) - op.y) < 1.65 &&
           distance(next, op) <
             (other.active && other.blend === 1 ? 0.965 : 1.02) &&
           distance(next, op) < distance(w.pos, op)

@@ -1,5 +1,5 @@
 import { wingAt, solids, covered } from "./layout";
-// World coordinates in metres. The upper landing is the only inter-floor link.
+// World coordinates in metres. Custom stairways belong to their own Plan.
 export type Spot = { x: number; z: number; l: number };
 export type Rect = Spot & { w: number; d: number; a: number };
 export const point = (x, z, l = 0): Spot => ({ x, z, l });
@@ -222,27 +222,178 @@ const at = (id) =>
     id >= F ? 1 : 0,
   );
 const near = (a, b) => a.l === b.l && hypot(a.x - b.x, a.z - b.z) < 1.06;
+export type Flight = {
+  item: any;
+  x: number;
+  z: number;
+  bottom: number;
+  rise: number;
+  half: number;
+  width: number;
+  s: number;
+  c: number;
+  gate: Spot;
+};
+const axis = (r: Flight, x: number, z: number) =>
+  r.s * (x - r.x) + r.c * (z - r.z);
+const across = (r: Flight, x: number, z: number) =>
+  r.c * (x - r.x) - r.s * (z - r.z);
+const here = (r: Flight, d: number, side = 0, l = 0) =>
+  point(r.x + r.s * d + r.c * side, r.z + r.c * d - r.s * side, l);
+const mainShaft = (x: number, z: number) =>
+  x > 4.42 && x < 7.58 && z > -12.76 && z < -5.7;
 export class Plan {
   blocked = new Uint8Array(F * 2);
   blocks: Rect[];
+  private decks = new Uint8Array(F);
+  private flights: Flight[] = [];
+  private gates = [point(6, -12.4)];
   constructor(
     items: any[],
     public locked: boolean,
   ) {
-    this.blocks = [...fixed, ...furnitureBoxes(items)];
+    const ladders = items.filter((t) => t.k === 10);
+    this.blocks = [
+      ...fixed,
+      ...furnitureBoxes(items.filter((t) => t.k !== 10)),
+    ];
     if (locked) this.blocks.push(rect(4, -4.97, 2.86, 0.15));
     for (let i = 0; i < F * 2; i++) {
       let p = at(i);
       if (!terrain(p)) this.blocked[i] = 1;
     }
-    for (let b of this.blocks) {
-      let r = hypot(b.w, b.d) / 2 + 0.69;
-      for (let x = round((b.x - r) * 5); x <= round((b.x + r) * 5); x++)
-        for (let z = round((b.z - r) * 5); z <= round((b.z + r) * 5); z++) {
-          let p = point(x / 5, z / 5, b.l);
-          if (inside(p, b)) this.blocked[key(p.x, p.z, b.l)] = 1;
-        }
+    for (const t of items) {
+      if (t.k !== 6 || !t.l) continue;
+      // A floor laid across the built-in stairwell must never seal the original route.
+      this.each(rect(t.x, t.z, 2 * t.size, 2 * t.size, 1, t.a), (p, b) => {
+        if (mainShaft(p.x, p.z) || !inside(p, b, 0.001)) return;
+        this.decks[key(p.x, p.z, 0)] = 1;
+        this.blocked[key(p.x, p.z, 1)] = 0;
+      });
     }
+    for (const b of this.blocks) this.block(b);
+    for (const item of ladders) {
+      const r = this.checkFlight(item, ladders);
+      if (!r) {
+        // Old saves and invalid assemblies retain the original decorative mesh and collider.
+        for (const b of furnitureBoxes([item])) {
+          this.blocks.push(b);
+          this.block(b);
+        }
+        continue;
+      }
+      this.flights.push(r);
+      this.gates.push(r.gate);
+      for (const side of [-1, 1]) {
+        const edge = here(r, 0, side * r.width);
+        const rail = rect(edge.x, edge.z, 0.072, 2 * r.half, 0, item.a);
+        this.blocks.push(rail);
+        this.block(rail);
+      }
+    }
+  }
+  private each(b: Rect, fn: (p: Spot, b: Rect) => void) {
+    const r = hypot(b.w, b.d) / 2 + 0.69;
+    for (
+      let x = max(-150, round((b.x - r) * 5));
+      x <= min(150, round((b.x + r) * 5));
+      x++
+    )
+      for (
+        let z = max(-125, round((b.z - r) * 5));
+        z <= min(125, round((b.z + r) * 5));
+        z++
+      )
+        fn(point(x / 5, z / 5, b.l), b);
+  }
+  private block(b: Rect) {
+    this.each(b, (p) => {
+      if (inside(p, b)) this.blocked[key(p.x, p.z, b.l)] = 1;
+    });
+  }
+  onDeck(x: number, z: number) {
+    return abs(x) < 29 && abs(z) < 24 && this.decks[key(x, z, 0)] === 1;
+  }
+  stair(item: any) {
+    return this.flights.find((r) => r.item === item);
+  }
+  private checkFlight(item: any, ladders: any[]): Flight | null {
+    if (item.l || item.size < 1 || abs(Math.sin(2 * item.a)) > 1e-5)
+      return null;
+    const bottom = height(item),
+      half = 3 * item.size;
+    const r: Flight = {
+      item,
+      x: item.x,
+      z: item.z,
+      bottom,
+      half,
+      rise: 4.52 - bottom,
+      width: 0.68 * item.size,
+      s: round(Math.sin(item.a)),
+      c: round(Math.cos(item.a)),
+      gate: null,
+    };
+    r.gate = here(r, -half, 0, 1);
+    const others = ladders
+      .filter((t) => t !== item && !t.l)
+      .map((t) => rect(t.x, t.z, 1.36 * t.size, 6 * t.size, 0, t.a));
+    // Clearance under the flight, at the foot, and on the top platform.
+    // Use a conservative envelope, leaving the initial slab and railings intact.
+    for (let i = 0; i <= Math.ceil((2 * half + 1) * 5); i++) {
+      const d = -half + i * 0.2;
+      for (const side of [-r.width + 0.28, 0, r.width - 0.28]) {
+        const p = here(r, d, side);
+        if (
+          !this.clear(p) ||
+          mainShaft(p.x, p.z) ||
+          abs(height(p) - bottom) > 0.145 ||
+          wingAt(p.x, p.z) >= 0 ||
+          covered(p.x, p.z) ||
+          others.some((b) => inside(p, b))
+        )
+          return null;
+        if (
+          i >= 2 &&
+          d < half - 0.05 &&
+          (this.onDeck(p.x, p.z) || terrain(point(p.x, p.z, 1)))
+        )
+          return null;
+      }
+    }
+    for (const d of [0, 0.14, 0.38, 0.62, 0.86, 1.1])
+      for (const side of [-0.3, 0, 0.3]) {
+        const q = here(r, -half - d, side, 1);
+        if (!this.clear(q) || !this.onDeck(q.x, q.z)) return null;
+      }
+    return r;
+  }
+  flightAt(p: Spot) {
+    if (p.l) return undefined;
+    for (const r of this.flights)
+      if (
+        abs(across(r, p.x, p.z)) <= r.width &&
+        abs(axis(r, p.x, p.z)) <= r.half + 1e-5
+      )
+        return r;
+  }
+  height(p: Spot, feet = false) {
+    const r = this.flights.length && this.flightAt(p);
+    if (!r) return height(p, feet);
+    const t = min(1, max(0, (r.half - axis(r, p.x, p.z)) / (2 * r.half)));
+    return r.bottom + r.rise * (feet ? Math.ceil(t * 22) / 22 : t);
+  }
+  exitFrom(p: Spot) {
+    for (const r of this.flights)
+      if (this.path(p, here(r, r.half + 0.8))) return true;
+    return !!this.path(p, point(6, -5.8));
+  }
+  landing(p: Spot) {
+    return this.flights.some(
+      (r) =>
+        abs(across(r, p.x, p.z)) < 1.55 &&
+        abs(axis(r, p.x, p.z) + (p.l ? 1 : -1) * r.half) < 1.8,
+    );
   }
   clear(p: Spot) {
     return abs(p.x) < 30 && abs(p.z) < 25 && !this.blocked[key(p.x, p.z, p.l)];
@@ -275,8 +426,16 @@ export class Plan {
       Math.max(z, p.z) < -12
     )
       l = z <= -12.4 ? 1 : 0;
+    for (const r of this.flights) {
+      if (abs(across(r, x, z)) > r.width - 0.43) continue;
+      const a = axis(r, p.x, p.z) + r.half,
+        b = axis(r, x, z) + r.half;
+      if (a >= -1e-5 && b <= 1e-5 && b < a && !p.l) l = 1;
+      else if (a <= 1e-5 && b > 1e-5 && p.l) l = 0;
+    }
     let q = point(x, z, l);
-    if (!this.clear(q) || abs(height(p) - height(q)) > 0.245) return null;
+    if (!this.clear(q) || abs(this.height(p) - this.height(q)) > 0.245)
+      return null;
     return q;
   }
   path(start: Spot, end: Spot, avoid?: Spot): Spot[] | null {
@@ -315,7 +474,6 @@ export class Plan {
     }
     cost[begin] = 0;
     push(begin, 0);
-    const gate = point(6, -12.4);
     while (heap.length) {
       let id = pop();
       if (done[id]) continue;
@@ -356,8 +514,13 @@ export class Plan {
         if (done[j] || v >= cost[j]) continue;
         cost[j] = v;
         prev[j] = id;
-        let target = goal.l === q.l ? goal : gate;
-        push(j, v + 5 * hypot(target.x - x, target.z - z));
+        let estimate = hypot(goal.x - x, goal.z - z);
+        if (goal.l !== q.l) {
+          estimate = Infinity;
+          for (const gate of this.gates)
+            estimate = min(estimate, hypot(gate.x - x, gate.z - z));
+        }
+        push(j, v + 5 * estimate);
       }
     }
     return null;

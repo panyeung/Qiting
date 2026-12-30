@@ -32,7 +32,7 @@ const { chromium } = require("playwright-core"),
           req.onsuccess = () => r(req.result);
           req.onerror = j;
         });
-      let old = await read(301);
+      let old = await read(401);
       old.lamps = [2, 0, 0, 0, 0, 0];
       delete old.routine;
       old.people[0].bond = 68;
@@ -45,7 +45,7 @@ const { chromium } = require("playwright-core"),
       document.querySelector('[data-a="menu"][data-i="6"]').click();
       document.querySelector('[data-a="slot"][data-i="1"]').click();
       for (let i = 0; i < 100; i++) {
-        const copy = await read(302);
+        const copy = await read(402);
         if (copy) {
           const original = await read(2);
           db.close();
