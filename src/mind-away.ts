@@ -1,4 +1,4 @@
-import type { State } from "./life";
+import { rate, type State } from "./life";
 import { Travel } from "./travel";
 import type { Spot } from "./nav";
 import { mind } from "./mind";
@@ -51,7 +51,7 @@ export function advanceAway(v: State, seconds: number) {
   m.lastAway = { seconds, events: 0, blooms: 0 };
   // Use the normal seat/route/door rules and restore saved credit before
   // simulating. Do not alter the user's selected time scale in their save.
-  const virtual = { ...v, speed: 1 };
+  const virtual = { ...v, speed: 1, fastRate: undefined };
   const travel = new Travel(virtual);
   cacheRoutes(travel);
   travel.rhythm.awayScale = PACE;
@@ -59,10 +59,12 @@ export function advanceAway(v: State, seconds: number) {
   for (let left = seconds; left > 0;) {
     const step = Math.min(left, PACE * 0.5);
     travel.rhythm.awayHour = v.hour >= 0 ? v.hour :
-      new Date(now - left * 1000 / v.speed).getHours();
+      new Date(now - left * 1000 / rate(v)).getHours();
     travel.tick(step / PACE);
     left -= step;
   }
   travel.snapshot();
   v.islandGarden = virtual.islandGarden;
+  if (virtual.companion) v.companion = virtual.companion;
+  if (virtual.household) v.household = virtual.household;
 }

@@ -2,6 +2,7 @@ import { wingAt, covered } from "./layout";
 import type { Travel, Walker } from "./travel";
 import type { State } from "./life";
 import { closeness, kindOf, passTime, remember, sharedChoice, soloChoices } from "./mind";
+import { advancePicnic, companionActivity, currentVisit, finishPicnic, invite, spendTime } from "./companionship";
 export const modes = ["自然生活", "优先结伴", "只听安排"];
 export const scenes = ["日常", "晚餐", "观影", "晚安"];
 export const pairs = [
@@ -156,6 +157,7 @@ export function decay(v: State, dt: number) {
   r.tea = Math.max(0, r.tea - dt);
 }
 export class Rhythm {
+  filming = false;
   awayScale = 1;
   awayHour?: number;
   elapsed = [0, 0];
@@ -180,25 +182,34 @@ export class Rhythm {
     const away = this.awayScale > 1, elapsed = dt * this.awayScale;
     passTime(v, elapsed, away, write);
     decay(v, elapsed);
+    const outing = advancePicnic(t, dt, away);
+    // Camera time never earns a preference, an invitation or a diary entry.
+    // A booked picnic also waits for the player to come back.
+    const tracking = !this.filming && !(outing && away);
     const seated = ws.map((w) => (atRest(w) ? w.active?.key || "" : ""));
-    const current = pairs.findIndex((k) =>
+    const visit = currentVisit(t);
+    const quiet = visit && visit.kind !== "shared";
+    const current = quiet ? -1 : pairs.findIndex((k) =>
       seated.every((s) => s === k + "0" || s === k + "1"),
     );
     if (current !== this.joint) {
       this.joint = current;
-      this.jointTime = 0;
-      this.credited = false;
+      this.jointTime = current >= 0 ? outing?.elapsed ?? visit?.elapsed ?? 0 : 0;
+      this.credited = this.jointTime >= 5;
     }
-    if (current >= 0) {
+    if (tracking && visit?.host && seated[visit.lead] === "matcha1") r.tea = 90;
+    if (tracking && visit && seated.every(Boolean)) spendTime(t, visit, elapsed, away);
+    if (tracking && current >= 0) {
       this.jointTime += elapsed;
       if (current !== 5) r.together += elapsed;
-      if (this.jointTime >= 5 && !this.credited) {
+      if (outing && this.jointTime < 5) outing.elapsed = this.jointTime;
+      if (this.jointTime >= 5 && !this.credited && (!outing || finishPicnic(t))) {
         this.credited = true;
         r.counts[current]++;
         r.last = current;
-        remember(v, 2, current, away);
+        remember(v, 2, current, away, ws.filter(w => !w.accompanying));
         if (current !== 5) for (const p of people) p.bond = clamp(p.bond + 2);
-        write("Mochi 和 Pochi · " + titles[current]);
+        write("Mochi 和 Pochi · " + (outing ? "茶席野餐" : titles[current]));
       }
     }
     for (const w of ws) {
@@ -211,14 +222,18 @@ export class Rhythm {
         this.elapsed[i] = 0;
       }
       const before = this.elapsed[i];
-      this.elapsed[i] += elapsed;
+      // When both desks are used for different activities the keyboard
+      // assignments take effect only once the second resident has arrived.
+      if (tracking && (visit?.kind !== "desks" || visit.elapsed > 0)) this.elapsed[i] += elapsed;
       // A companion can take longer to arrive. Delay the solo note when a
       // matching invitation is in progress, and never credit the same seat twice.
-      if (key && current < 0 && before < 6 && this.elapsed[i] >= 6) {
-        const activity = kindOf(w.active), other = ws[1 - i];
-        if (key.startsWith("user") || key === "tea" ||
-            (other.target || other.active)?.key !== pairs[activity] + (1 - i))
-          remember(v, i, activity, away, key.startsWith("user"));
+      if (tracking && !outing && key && current < 0 && before < 6 && this.elapsed[i] >= 6) {
+        const activity = kindOf(companionActivity(v, i, w.active)), other = ws[1 - i];
+        // Seat numbers can be swapped independently of the resident index.
+        const companion = pairs[activity] + (key.endsWith("0") ? "1" : "0");
+        const reserved = other.target || (!other.leaving && other.active);
+        if (quiet || key.startsWith("user") || key === "tea" || reserved?.key !== companion)
+          remember(v, i, activity, away, w.accompanying ? [] : [w], key.startsWith("user"));
       }
       if (key && this.elapsed[i] >= 6) {
         const idx = Number(key.slice(-1));
@@ -244,16 +259,16 @@ export class Rhythm {
       );
       if (atRest(w)) p.left = Math.max(0, p.left - dt);
     }
-    if (r.mode === 2) return;
+    if (r.mode === 2 || this.filming || outing) return;
     r.soon = Math.max(0, r.soon - dt);
     const free = (i: number) =>
       atRest(ws[i]) && (!ws[i].manual || people[i].left <= 0);
-    if (!r.soon && free(0) && free(1)) {
+    const engaged = current >= 0 && (!this.credited || people.some(p => p.left > 0));
+    if (!v.companion?.picnic && !r.soon && !engaged && !visit && free(0) && free(1)) {
       const n = nextPair(v, this.awayHour),
-        k = pairs[n],
         lead = r.round % 2;
       const lastMessage = t.notice;
-      if (t.pair([k + "0", k + "1"], true)) {
+      if (invite(t, n, write)) {
         r.round++;
         // Their growing attachment makes a quiet invitation more likely.
         r.soon = r.mode === 1 ? 55 : 124 - Math.round(closeness(v) * 0.35);
@@ -266,7 +281,7 @@ export class Rhythm {
             " 邀请 " +
             people[1 - lead].name +
             " · " +
-            titles[n],
+            (v.companion.session.kind === "shared" ? titles[n] : "安静相伴"),
         );
         return;
       }
@@ -276,7 +291,7 @@ export class Rhythm {
     for (let i = 0; i < 2; i++) {
       const p = people[i];
       if (!free(i) || p.left > 0) continue;
-      if (r.mode === 1 && r.soon < 15 && free(1 - i)) continue;
+      if (!v.companion?.picnic && !visit && r.mode === 1 && r.soon < 15 && free(1 - i)) continue;
       const choices = soloChoices(v, i, t.options, this.awayHour ?? hourOf(v));
       const previous = t.notice;
       let sent = false;

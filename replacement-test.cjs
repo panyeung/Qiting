@@ -12,6 +12,7 @@ const editEnd = source.indexOf("function place(", editStart);
 assert(editStart >= 0 && editEnd > editStart);
 const fixture = `
 import {start, migrate, valid, simulate, log} from "./src/life";
+import {openCalendar} from "./src/chronicle";
 import {commitReplacement, writeWorld} from "./src/sync";
 import {inside, furnitureBoxes as movables} from "./src/nav";
 export {commitReplacement};
@@ -92,6 +93,7 @@ async function test() {
   await done;
   assert.equal(a.read().refreshes,1);
   assert.equal(a.read().v.people[1].bond,33);
+  assert.equal(a.read().v.chronicle.events.find(e=>e.kind==="met").md,0);
   assert.equal(tx.writes.get(411).people[1].bond,74);
   assert.equal(tx.writes.get(401).people[1].bond,33);
   assert.equal(a.read().inert,false);

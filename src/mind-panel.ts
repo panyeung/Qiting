@@ -1,3 +1,5 @@
+import { companionActivity, companionStories, companionSummary } from "./companionship";
+import { local, vocabulary, type Language } from "./language";
 import type { State } from "./life";
 import type { Travel } from "./travel";
 import { titles } from "./routine";
@@ -22,10 +24,13 @@ const style = `<style>
 #mindPanel .m-away{background:#e5eee1;padding:10px 13px;border-radius:12px;margin-top:8px;color:#365443}
 </style>`;
 const names = ["Mochi", "Pochi"];
-function duration(seconds: number) {
+function duration(seconds: number, lang: Language, ago = false) {
   const minutes = Math.floor(seconds / 60);
-  return minutes < 1 ? "刚刚" : minutes < 60 ?
-    minutes + " 分钟" : Math.floor(minutes / 60) + " 小时";
+  const say = local(lang);
+  if (minutes < 1) return say("刚刚", "just now", "たった今");
+  const unit = minutes < 60 ? say(" 分钟"," min","分") : say(" 小时"," h","時間");
+  return (minutes < 60 ? minutes : Math.floor(minutes / 60)) + unit + (ago ? say("前"," ago","前") : "");
+
 }
 function face(i: number) {
   const eyes = i ?
@@ -38,36 +43,61 @@ function face(i: number) {
 
 // All text comes from local, fixed labels and validated numbers. In particular,
 // free-form reasons and old diary logs from imported saves never become HTML.
-export function mindPanel(v: State, travel: Travel) {
+export function mindPanel(v: State, travel: Travel, lang: Language = "zh") {
   const m = mind(v), bond = Math.round(closeness(v)), recap = m.lastAway;
-  const relation = bond >= 80 ? "心有默契" : bond >= 45 ? "形影相随" : "渐渐熟悉";
+  const say = local(lang), lex = lang === "zh" ? undefined : vocabulary[lang];
+  const hobbies = lex?.hobbies ?? interests;
+  const relation = bond >= 80 ? say("心有默契","In tune","以心伝心") :
+    bond >= 45 ? say("形影相随","Close friends","仲良し") : say("渐渐熟悉","Getting closer","少しずつ仲良く");
   const portraits = travel.walkers.map((w, i) => {
-    const favoriteIndex = favorite(v, i);
-    const count = m.habits[i][favoriteIndex];
-    const activity = w.target || (!w.leaving ? w.active : null);
+    const best = favorite(v, i), count = m.habits[i][best];
+    const activity = companionActivity(v, i, w.target || (!w.leaving ? w.active : null));
     const k = kindOf(activity);
-    const status = k < 0 ? (w.route.length ? "散步中" : "歇一会儿") :
-      (w.target ? "想去" : "正在") + interests[k];
+    const label = k < 0 ? (w.route.length ? say("散步中","Walking","散歩中") : say("歇一会儿","Resting","休憩中")) :
+      (w.target ? say("想去","Next · ","これから · ") : say("正在","Now · ","今 · ")) + hobbies[k];
+    const trait = say(character[i], i ? "Curious" : "Observant", i ? "好奇心旺盛" : "観察好き");
+    const likes = count ? say("常选","Often picks ","よく選ぶ · ") : say("喜欢","Likes ","好きなこと · ");
+    const topic = k >= 0 ? k : v.people[i].energy < 30 ? 5 : v.routine.hunger[i] > 60 ? 1 : best;
+    const words = !lex ? thought(v, i, activity) : k < 0 && v.routine.mode === 2 ?
+      say("", "I’ll be right here.", "ここで待ってるね。") : lex.thoughts[topic];
     return `<article>
-      <div class="m-line">${face(i)}<b>${names[i]}</b><span>${character[i]}</span></div>
-      <p>${thought(v, i, activity)}</p>
-      <div>${status}　·　${count ? "常选" : "喜欢"}${interests[favoriteIndex]}${count ? " " + count + " 次" : ""}</div>
+      <div class="m-line">${face(i)}<b>${names[i]}</b><span>${trait}</span></div>
+      <p>${words}</p>
+      <div>${label}　·　${likes}${hobbies[best]}${count ? " " + count + say(" 次"," times","回") : ""}</div>
     </article>`;
   }).join("");
   const entries = m.diary.slice(0, 8).map(e => {
-    const ago = m.elapsed - e.at;
-    const label = e.who === 4 ? "同行 · " + walkLabel(e.activity) : e.who === 3 ? "海岛花圃开花了" : e.who === 2 ?
-      "两只 · " + titles[e.activity] :
-      names[e.who] + " · " + (e.furniture ? "自摆家具 · " : "") + interests[e.activity];
-    return `<div class="m-line m-memo">${label}<span>${e.away ? "离线 · " : ""}${duration(ago)}${ago >= 60 ? "前" : ""}</span></div>`;
+    const label = e.who === 4 ? say("同行","Walk","散歩") + " · " + (lex?.walks[e.activity] ?? walkLabel(e.activity)) :
+      e.who === 3 ? say("海岛花圃开花了","Flowers in bloom","花が咲いた") :
+      e.who === 2 ? say("两只","Both","ふたり") + " · " + (lex?.together ?? titles)[e.activity] :
+      names[e.who] + " · " + (e.furniture ? say("自摆家具 · ","Furniture · ","家具 · ") : "") + hobbies[e.activity];
+    return `<div class="m-line m-memo">${label}<span>${e.away ? say("离线 · ","Away · ","留守中 · ") : ""}${duration(m.elapsed - e.at, lang, true)}</span></div>`;
   }).join("");
-  const away = recap.seconds >= 60 ?
-    `<div class="m-away">上次离开期间推演了 ${duration(recap.seconds)}，留下 ${recap.events} 次共同回忆${recap.blooms ? "，花圃成长了 " + recap.blooms + " 阶" : ""}。</div>` : "";
+  const span = duration(recap.seconds, lang);
+  const away = recap.seconds >= 60 ? '<div class="m-away">' + say(
+    `上次离开期间推演了 ${span}，留下 ${recap.events} 次共同回忆${recap.blooms ? "，花圃成长了 " + recap.blooms + " 阶" : ""}。`,
+    `While away · ${span} simulated · ${recap.events} shared memories`,
+    `留守中の${span} · ふたりの思い出 ${recap.events}件`) + '</div>' : "";
+  const garden = [say("待萌发","Dormant","種"),say("发芽","Sprouts","発芽"),say("含苞","Buds","つぼみ"),say("盛开","In bloom","満開")];
+  const news = [companionSummary(v, lang), ...companionStories(v, lang)].filter(Boolean);
+  const h = v.household;
+  if (h) {
+    news.push(say("Mochi 的花木和茶树", "Mochi’s flowers and tea", "Mochi の花とお茶") + " · " + h.growth + "/3");
+    if (h.plan === "gathering") {
+      const n = Math.max(0, 2 - h.stock.wood - h.shared.wood);
+      news.push(n ? say(`Pochi 还差 ${n} 块木料。`, `Pochi needs ${n} more ${n === 1 ? "piece" : "pieces"} of wood.`, `Pochi は木材があと ${n} 個必要です。`) :
+        say("Pochi 备齐材料了。", "Pochi has all the materials.", "Pochi の材料がそろいました。"));
+    }
+    if (h.plan === "wrapped") news.push(say("工作室里有一个包裹。", "A parcel is waiting in the studio.", "アトリエに包みがあります。"));
+  }
+  const total = v.routine.counts.reduce((a,b) => a + b, m.walks) + (v.companion?.quietTotal ?? 0);
   return `${style}<div class="m-friends">
-    <div class="m-line"><b>${relation}</b><span>亲密度　${bond} / 100</span></div>
+    <div class="m-line"><b>${relation}</b><span>${say("亲密度","Bond","親密度")}　${bond} / 100</span></div>
     <div class="m-track"><i style="width:${bond}%"></i></div>
-    <div>共同回忆 ${v.routine.counts.reduce((a,b) => a + b, m.walks)} 次　·　花圃 ${["待萌发", "发芽", "含苞", "盛开"][v.islandGarden || 0]}</div>
-  </div>${portraits}${away}<h3>生活手记</h3>
-  ${entries || "<p>两只安顿下来后，会在这里记下日常的小事。</p>"}
-  <p>手记按模拟时间记录。两只会记住常做的事，也会换换口味。</p>`;
+    <div>${say("共同回忆","Memories","思い出")} ${total}${say(" 次","","件")}　·　${say("花圃","Garden","花畑")} ${garden[v.islandGarden || 0]}</div>
+  </div>${portraits}${away}
+  ${news.map(line => '<div class="m-memo">'+line+'</div>').join("")}
+  <h3>${say("生活手记","Journal","日記")}</h3>
+  ${entries || "<p>"+say("两只安顿下来后，会在这里记下日常的小事。","Daily moments will appear here.","日々の出来事をここに残します。")+"</p>"}
+  <p>${say("手记按模拟时间记录。你安排的活动也会留下回忆，只有它们自己的选择会影响喜好。","Planned activities leave memories. Their own choices shape their tastes.","予定した活動も思い出に。好みは自分の選択で育ちます。")}</p>`;
 }

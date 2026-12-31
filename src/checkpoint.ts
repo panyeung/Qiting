@@ -1,4 +1,5 @@
 import { valid, type State } from "./life";
+import { exportGarden } from "./garden-export";
 import { writeWorld } from "./sync";
 
 type Garden = {
@@ -132,7 +133,7 @@ export function mountCheckpoint(host: HTMLElement, garden: Garden) {
           throw Error(changedMessage);
         await garden.restore(current);
       } else if (saved && action === "export") {
-        garden.download(JSON.stringify(saved), "Qiting-checkpoint-" + garden.slot + "-" + saved.stamp + ".json");
+        garden.download(exportGarden(saved), "Qiting-checkpoint-" + garden.slot + "-" + saved.stamp + ".json");
       } else if (saved && action === "delete") {
         if (!confirm("删除此检查点？当前庭院和修改前备份会保留。")) return;
         await change(garden, key, saved, undefined);

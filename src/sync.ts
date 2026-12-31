@@ -1,3 +1,4 @@
+import { withoutPrivateDates, mergeLocalDates } from "./chronicle";
 import { migrate, valid, type State } from "./life";
 
 const limit = 1_000_000;
@@ -100,14 +101,14 @@ export async function syncOnce(
 ) {
   const url = syncUrl(endpoint.trim(),slot);
   if (!/^[\x21-\x7e]{32,256}$/.test(token)) throw Error("请输入服务端设置的访问令牌。");
-  const action = upload ? "上传当前庭院的完整存档" : "读取对应的云端存档";
+  const action = upload ? "上传当前庭院的存档（不含生日和自定义纪念日）" : "读取对应的云端存档";
   if (!ask(action + "？请确认这是你信任的个人服务。\n" + url)) return "已取消。";
   const headers: Record<string,string> = {Authorization: "Bearer " + token};
   let body: string;
   if (upload) {
     const current = snapshot();
     if (!valid(current)) throw Error("当前存档无效，无法上传。");
-    body = JSON.stringify(current);
+    body = JSON.stringify(withoutPrivateDates(current));
     if (new TextEncoder().encode(body).length > limit) throw Error("存档超过 1 MB。");
     headers["Content-Type"] = "application/json";
     const etag = versions.get(url);
@@ -132,8 +133,8 @@ export async function syncOnce(
       const stamp = new Date(data.stamp).toLocaleString();
       if (!ask("云端庭院 " + slot + " · " + stamp + "\n先备份本机进度，再用这份云端记录替换当前庭院？"))
         return "已取消，本机未修改。";
-      snapshot(); // Verify the selection again after network and confirmation.
-      await replace(data);
+      const local = snapshot(); // Recheck the selected slot after the request.
+      await replace(mergeLocalDates(data, local));
     }
     versions.set(url, etag);
     return upload ? "已上传庭院 " + slot + "。" : "已拉取，原庭院可从修改前备份恢复。";

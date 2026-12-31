@@ -1,7 +1,7 @@
 """Create/update stage incidents, never assign unconfirmed failures to Hermes."""
 import os,json,subprocess
 ALLOWED = {
-    "setup", "assets", "build", "simulation", "browser", "smoke",
+    "setup", "assets", "build", "simulation", "browser", "smoke", "living",
     "display", "seasons", "acting", "migration", "upgrade", "stage",
     "preview", "walk", "camera", "triage", "online",
 }

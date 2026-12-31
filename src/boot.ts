@@ -37,7 +37,7 @@
     : "轻量模式重试";
   document.getElementById("guardCopy")!.onclick = async () => {
     const report =
-      "栖庭 4.3 · " +
+      "栖庭 5.0 预览 · " +
       panel.dataset.state +
       " · " +
       (safe ? "轻量启动" : "正常启动") +

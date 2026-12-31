@@ -1,3 +1,4 @@
+import { version as release } from "../package.json";
 import { precipitation } from "./weather";
 import { lakeMirror } from "./pond-mirror";
 import { filmDialog } from "./film-dialog";
@@ -11,7 +12,18 @@ import { atmosphere } from "./seasons";
 import { commitReplacement, mountSync, writeWorld } from "./sync";
 import { mountCheckpoint } from "./checkpoint";
 import { probe } from "./radiance";
+import { languages, local, type Language } from "./language";
+import { mountChronicle } from "./chronicle-panel";
+import { mountHousehold } from "./household-panel";
+import { savePhoto } from "./photo-album";
 import { mindPanel } from "./mind-panel";
+import { createKeepsakes } from "./keepsakes";
+import { deskSketch } from "./studio-prints";
+import { companionGlance } from "./companionship";
+import { Homecoming } from "./homecoming";
+import { tidyHousehold, setHouseholdFilming } from "./household";
+import { openCalendar, hasPrivateDates, withoutPrivateDates } from "./chronicle";
+import { exportGarden } from "./garden-export";
 import { Director, styles, delays } from "./camera/director";
 import { Lens } from "./camera/lens";
 import { Transition, Occlusion } from "./camera/spatial";
@@ -54,6 +66,7 @@ import {
 } from "./estate";
 import { actor, moves, lengths } from "./plush";
 import { studio } from "./stage";
+import { studioGlance } from "./studio-glance";
 import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
@@ -81,6 +94,7 @@ import {
   migrate,
   valid,
   simulate,
+  setRate, rate, rates,
   log,
 } from "./life";
 import { createIsland } from "./island";
@@ -129,6 +143,9 @@ const clip = recorder(
 );
 $("main").append(canvas);
 scene.add(world);
+const keepsakes = createKeepsakes();
+const sketches = [deskSketch(0), deskSketch(1)];
+world.add(keepsakes.root);
 scene.environment = probe();
 const outdoorLight = atmosphere(scene, garden, roof, cam, innerWidth < 680);
 scene.environmentIntensity = 0.23;
@@ -136,7 +153,6 @@ const projectFilm = projection(base);
 const control = new OrbitControls(cam, canvas);
 control.disconnect();
 const rig = new Rig(cam, control.target);
-const release = "4.3.0";
 
 control.maxPolarAngle = 1.52;
 control.minDistance = 3;
@@ -425,14 +441,29 @@ function setScene(i: number) {
   climate();
   return true;
 }
+const settings = read("conversation", {});
+let language: Language = languages.includes(settings.lang) ? settings.lang : "zh";
+let quiet = settings.quiet === true, section = 0;
 function dashboard() {
-  return (
-    '<div class="subnav">' +
-    choices(["活动", "日常", "声音", "心声"], "dailyTab", section) +
-    "</div>"
-  );
+  const say = local(language);
+  const labels = [
+    say("活动","Play","活動"), say("日常","Daily","日常"), say("声音","Audio","音"),
+    say("心声","Thoughts","心の声"), say("回忆","Memories","思い出"), say("家园","Home","暮らし"),
+  ];
+  const toggles = section < 3 ? "" :
+    '<div class="conversation">' +
+    choices(["中文","EN","日本語"], "lifeLanguage", languages.indexOf(language)) +
+    btn(quiet ? say("开启问候","Greet me","挨拶オン") : say("安静模式","Quiet","静かに"), "quiet", 0, quiet) +
+    "</div>";
+  return '<div class="subnav living-tabs">' + choices(labels,"dailyTab",section) + "</div>" + toggles;
 }
-let section = 0;
+function persistLiving() {
+  if (!writable || readingSlot || replacing) {
+    toast("当前庭院未能保存，请先导出或重新读取");
+    return;
+  }
+  void store();
+}
 function dailySettings() {
   const r = v.routine;
   return (
@@ -502,14 +533,18 @@ function life() {
   panel = 7;
   info.scrollTop = 0;
   info.innerHTML =
-    '<button id="close" aria-label="关闭">×</button><h2>一起生活</h2>' +
+    '<button id="close" aria-label="关闭">×</button><h2>' +
+    local(language)("一起生活", "Life together", "ふたりの暮らし") + '</h2>' +
     dashboard() +
     [
       lifePanel,
       dailySettings,
       audioSettings,
       () => '<div id="mindPanel"></div>',
+      () => '<div id="chroniclePanel" class="gardenBook"></div>',
+      () => '<div id="householdPanel" class="gardenBook"></div>',
     ][section]();
+  if (section === 4) mountChronicle($("#chroniclePanel"), v, language, persistLiving, writable ? slot : null);
   if ($("#volume"))
     $("#volume").oninput = (e) => {
       v.routine.volume = +(e.target as HTMLInputElement).value;
@@ -519,8 +554,10 @@ function life() {
   refreshHud();
 }
 function refreshHud() {
+  const homePanel = $("#householdPanel");
+  if (homePanel && panel === 7) mountHousehold(homePanel, v, language, persistLiving, travel);
   if ($("#mindPanel")) {
-    const html = mindPanel(v, travel);
+    const html = mindPanel(v, travel, language);
     if (html !== lastThought || !$("#mindPanel").firstChild)
       $("#mindPanel").innerHTML = lastThought = html;
   }
@@ -652,6 +689,7 @@ async function replaceWorld(data: ReturnType<typeof start>) {
       throw Error("本机存档写入失败，未替换庭院。请先导出 JSON。");
     }
     v = next;
+    openCalendar(v, new Date(), false);
     refresh();
   } finally {
     replacing = false;
@@ -716,6 +754,7 @@ async function restore(id, backup = false) {
   slot = id;
   writable = true;
   v = data ?? start();
+  openCalendar(v, new Date(), data == null);
   let dt = (Date.now() - v.stamp) / 1000;
   if (dt >= 60 && v.speed && v.routine.mode !== 2) {
     simulate(v, dt);
@@ -723,7 +762,7 @@ async function restore(id, backup = false) {
     toast(v.logs[0]);
   } else toast("拖动旋转 · 双指缩放 · 点选居民");
   // Do not expose a ready MuseBridge before slot creation has settled.
-  await refresh();
+  if (await refresh()) return dt;
 }
 function refresh() {
   history = [];
@@ -964,11 +1003,10 @@ function show(n) {
           )
           .join("") +
         "<hr>生活速度<br>" +
-        choices(
-          ["暂停", "正常", "3 倍", "6 倍"],
-          "speed",
-          [0, 1, 3, 6].indexOf(v.speed),
-        );
+        [...rates].sort((a,b) => a-b).map(n =>
+          btn(n === 0 ? "暂停" : n === 1 ? "正常" : n + " 倍",
+              "speed", rates.indexOf(n), rate(v) === n),
+        ).join("");
       break;
     case 5:
       html =
@@ -1164,7 +1202,15 @@ document.addEventListener("click", async (e) => {
     case "life":
       section = 0;
       return life();
+    case "lifeLanguage":
+    case "quiet":
+      if (a === "quiet") quiet = !quiet;
+      else if (languages[i]) language = languages[i];
+      if (!save("conversation", { lang:language, quiet }))
+        toast("设置仅在本次打开期间生效");
+      return life();
     case "dailyTab":
+      if (!Number.isInteger(i) || i < 0 || i > 5) return;
       section = i;
       return life();
     case "rhythm":
@@ -1180,6 +1226,7 @@ document.addEventListener("click", async (e) => {
       store();
       return life();
     case "tidy":
+      tidyHousehold(v);
       v.routine.tea = 0;
       v.routine.plates.fill(0);
       v.routine.linen.fill(0);
@@ -1427,7 +1474,7 @@ document.addEventListener("click", async (e) => {
       changed();
       break;
     case "speed":
-      v.speed = [0, 1, 3, 6][i];
+      setRate(v, rates[i]);
       break;
     case "walkway":
     case "landing": {
@@ -1599,7 +1646,7 @@ document.addEventListener("click", async (e) => {
       return restore(i + 1);
     case "export":
       store();
-      return download(JSON.stringify(v), "Qiting-" + slot + ".json");
+      return download(exportGarden(v), "Qiting-" + slot + ".json");
     case "import": {
       const selected = slot,
         saved = v;
@@ -1637,8 +1684,11 @@ document.addEventListener("click", async (e) => {
         await restore(slot, true);
       return;
     case "reset":
-      if (confirm("重置当前庭院？"))
-        await replaceWorld(start()).catch((error) => toast(error.message));
+      if (confirm("重置当前庭院？")) {
+        const fresh = start();
+        openCalendar(fresh, new Date(), true);
+        await replaceWorld(fresh).catch((error) => toast(error.message));
+      }
       return;
     default:
       return;
@@ -1779,6 +1829,18 @@ function wake() {
   blend.seconds = 0;
   rig.stop();
 }
+const homecoming = new Homecoming();
+let suspendAway = false;
+function takingPicture() {
+  return lens.enabled || clip.active() || exporting || film.busy() || onStage || board.active();
+}
+function canWelcome() {
+  return !quiet && writable && !readingSlot && !replacing && mode === 0 && panel < 0 &&
+    !placing && !editing && !locked && !pinned && !director.active &&
+    !outdoors && !onStage && !board.active() && !lens.enabled &&
+    !clip.active() && !exporting && !film.busy() &&
+    !folk.some(a => a.gesture >= 0);
+}
 for (const event of [
   "pointerdown",
   "keydown",
@@ -1795,6 +1857,11 @@ for (const event of [
         !(e as PointerEvent).movementY
       )
         return;
+      // Capture quiet modes before wake() and the recorder clear them on hide.
+      if (event === "visibilitychange" && document.hidden && travel) {
+        suspendAway ||= takingPicture() || editing || placing;
+        homecoming.leave(canWelcome());
+      }
       const was = director.active;
       wake();
       if (
@@ -2105,6 +2172,7 @@ function snapshot(ultra = false) {
   // A click can arrive after a station change but before the next RAF. Update
   // weather, terrain LOD, proxy visibility and fog once, with the clock frozen.
   if (outdoors) island.frame(renderer, 0, lens);
+  const capturedSlot = writable && !readingSlot && !replacing ? slot : null;
   const out = document.createElement("canvas");
   const portrait = innerWidth < innerHeight;
   out.width = ultra ? (portrait ? 2160 : 3840) : canvas.width;
@@ -2181,9 +2249,12 @@ function snapshot(ultra = false) {
     out.toBlob((b) => {
       exporting = false;
       out.width = out.height = 1;
-      if (b)
-        download(b, (ultra ? "Qiting-4K-" : "Qiting-") + Date.now() + ".png");
-      else toast("浏览器未允许导出");
+      if (!b) return toast("浏览器未允许导出");
+      download(b, (ultra ? "Qiting-4K-" : "Qiting-") + Date.now() + ".png");
+      if (capturedSlot !== null) void savePhoto(capturedSlot, b).catch(() =>
+        toast(local(language)("原图已交给浏览器，缩略图未存入相册。请检查相册空间。",
+          "Photo sent to your browser. Check album space for the thumbnail.",
+          "写真はブラウザに渡しました。アルバムの空き容量を確認してください。")));
     });
   } catch {
     exporting = false;
@@ -2760,6 +2831,11 @@ function loop(now) {
     }
     drawWorld(now);
     display.finish(now);
+    if (homecoming.pending && display.report().ready) {
+      const reply = homecoming.take(travel, canWelcome(), language);
+      if (reply && !msg.firstElementChild && (!msg.textContent || msg.textContent === v.logs[0]))
+        toast(reply);
+    }
   } catch (e) {
     console.warn("Frame error", e instanceof Error ? e.message : "unknown");
     renderer.setRenderTarget(null);
@@ -2773,6 +2849,12 @@ function drawWorld(now: number) {
   let real = Math.min(10, Math.max(0, now - last) / 1000),
     dt = Math.min(0.12, real);
   last = now;
+  const date = new Date();
+  if (v.chronicle?.today !== date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate())
+    openCalendar(v, date, false);
+  const filming = takingPicture();
+  travel.rhythm.filming = filming;
+  setHouseholdFilming(v, filming || editing || placing);
   if (outdoors) {
     island.frame(renderer, real, lens);
     sound.update(travel, { x: 0, y: 1, z: 40 }, now / 1000);
@@ -2859,6 +2941,8 @@ function drawWorld(now: number) {
   }
   folk.forEach((a, i) => (travel.walkers[i].hold = a.gesture >= 0));
   travel.tick(real, openness);
+  keepsakes.update(v);
+  travel.walkers.forEach((w, i) => sketches[i](items, w, travel.rhythm.elapsed[i]));
   if (now > nextHud) {
     refreshHud();
     nextHud = now + 180;
@@ -2889,9 +2973,11 @@ function drawWorld(now: number) {
     );
     let co = Math.cos(w.heading),
       si = Math.sin(w.heading);
+    const carrying = i === 1 && w.walk && !w.active && !w.manual && !w.hold && !filming &&
+      v.household?.plan === "gathering" && v.household.stock.wood > 0;
     a.contact(
-      w.active?.mode || "",
-      w.blend,
+      carrying ? "carry" : w.active?.mode || "",
+      carrying ? 1 : w.blend,
       time + i * 0.36,
       (x, z) => {
         let px = w.pos.x + co * x + si * z,
@@ -2910,6 +2996,12 @@ function drawWorld(now: number) {
       const cycle = (travel.rhythm.jointTime + 11.2 - i * 0.55) % 12;
       const turn = cycle < 4 ? Math.pow(Math.sin((Math.PI * cycle) / 4), 2) : 0;
       a.glance((i ? -1 : 1) * (joint === 0 ? 1 : -1) * turn, cycle);
+    } else if (joint < 0 && !filming && !w.hold) {
+      const turn = companionGlance(travel, i);
+      if (turn) a.glance(turn, v.companion?.session?.elapsed ?? 0);
+    } else if (pairs[joint] === "atelier") {
+      const turn = studioGlance(travel, i, filming);
+      if (turn) a.glance(turn, travel.rhythm.jointTime);
     }
     if (a.gesture >= 0 && a.clock >= lengths[k]) a.gesture = -1;
     for (let f of a.fuzz)
@@ -2925,7 +3017,7 @@ function drawWorld(now: number) {
       line.computeLineDistances();
     }
   });
-  physics?.tick(dt * v.speed, folk);
+  physics?.tick(dt * rate(v), folk);
   animateEstate(
     time,
     dt,
@@ -3060,7 +3152,7 @@ async function init() {
   } catch {
     abandoned = true;
   }
-  await restore(1);
+  const firstAbsence = await restore(1);
   $("#islandShot").onclick = (e) => {
     e.stopPropagation();
     if (outdoors) snapshot(true);
@@ -3108,10 +3200,12 @@ async function init() {
     $("[data-a=reel]").click();
   } else if (location.hash.includes("studio")) openStage(-1);
   else if (location.hash.includes("island")) open.click();
+  if (typeof firstAbsence === "number" && !document.hidden)
+    homecoming.arrive(travel, firstAbsence, canWelcome());
   ready.length && Promise.all(ready).then(shadow);
   connect(
     () => ({
-      ...v,
+      ...(hasPrivateDates(v) ? withoutPrivateDates(v) : v),
       positions: folk.map((a) => a.p.position.toArray()),
       sites,
       kinds,
@@ -3200,19 +3294,23 @@ async function init() {
     display.suspend();
     sound.hide(document.hidden);
     if (document.hidden) {
-      hidden = Date.now();
+      hidden ||= Date.now();
       store();
     } else if (hidden) {
+      const awaySeconds = (Date.now() - hidden) / 1000;
+      openCalendar(v, new Date(), false);
       if (
-        !outdoors &&
-        Date.now() - hidden > 60000 &&
+        !outdoors && !suspendAway &&
+        awaySeconds > 60 &&
         v.speed &&
         v.routine.mode !== 2
       ) {
-        simulate(v, (Date.now() - hidden) / 1000);
-
+        simulate(v, awaySeconds);
         actors();
+        if (panel === 7) refreshHud();
       }
+      homecoming.arrive(travel, awaySeconds, canWelcome());
+      suspendAway = false;
       hidden = 0;
       last = performance.now();
     }

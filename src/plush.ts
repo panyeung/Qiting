@@ -786,6 +786,9 @@ export function actor(i: number, detail = 1) {
       }
     }
   }
+  // Keep the board in torso space and solve both wrists against its underside.
+  // Build only on use so the original exported rigs and clips stay identical.
+  let supplies: T.Mesh | undefined;
   function contact(
     mode: string,
     amount: number,
@@ -793,6 +796,14 @@ export function actor(i: number, detail = 1) {
     floorDelta: (x, z) => number,
     walking: boolean,
   ) {
+    const carrying = mode === "carry" && amount > 0;
+    if (carrying && !supplies) {
+      supplies = new T.Mesh(new T.BoxGeometry(.78,.11,.16),mat(0xa76a38,.82));
+      supplies.name = id + "_Supplies";
+      supplies.position.set(0,.49,.49);
+      body.add(supplies);
+    }
+    if (supplies) supplies.visible = carrying;
     const seated = ["sit", "type", "eat", "tea", "soak"].includes(mode);
     const lie = mode === "lie";
     const w = smooth(amount);
@@ -855,8 +866,9 @@ export function actor(i: number, detail = 1) {
           ? 0.225 * (1 - cos(t * PI))
           : 0;
       // Solve the shoulder and elbow in a plane whose azimuth follows the target.
-      const target =
-        mode === "tea"
+      const target = carrying
+        ? V(sign * .21, .431, .49).sub(arm.position)
+        : mode === "tea"
           ? V(sign * 0.184, -0.009, -0.022)
               .applyQuaternion(bowl.quaternion)
               .add(bowl.position)
@@ -869,7 +881,7 @@ export function actor(i: number, detail = 1) {
       const down = V(0, -1, 0),
         dir = target.clone().normalize();
       let a = 0.339,
-        b = mode === "tea" ? 0.242 : 0.311,
+        b = carrying ? .28 : mode === "tea" ? 0.242 : 0.311,
         d = Math.min(
           a + b - 0.001,
           Math.max(abs(a - b) + 0.001, target.length()),

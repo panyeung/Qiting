@@ -1,6 +1,12 @@
-# 栖庭 4.3 · 湖光入室
+# 栖庭 5.0 预览 · 栖庭世界
 
-打开 **Qiting-v4.3.html** 即可在支持 WebGL 2 的桌面浏览器体验。点左侧「四季映画」，可观看或改编 Mochi 和 Pochi 的四季短片。旧版剧场仍可用，点 **双人剧场 → 湖畔一日 · 60 秒**。剧场支持暂停、拖动和慢放。3.7 另行发行的 Qiting-Lakeside-4K.mp4 附带配乐与泉水声，网页初始静音。手机建议使用已配置的私有 HTTPS 预览，iOS 的文件预览可能不执行脚本。本包未部署至 Muse。
+[4.4 到 5.0 的七个版本、存档注意事项和连续升级测试](docs/MILESTONES.md)。本分支同时保留可单独构建的五个中间版本。
+
+在「一起生活 → 活动」选择「协同创作」，两位居民会在工作室先后看向对方。打开「心声」，可以看到共同手记和各自原来的喜好。玩家安排活动不会改写个人喜好。进入庭院时，居民可以按当前状态问候。详见 [日常与记忆](docs/MIND.md)。
+
+在「一起生活 → 家园」允许工作室展示画作，或给 Pochi 一块木料。打开「回忆」添加纪念日、收藏手记，或选择开启本机缩略图相册。新生活面板可切换中文、英文和日文。详见 [5.0 体验与存档指南](docs/GARDEN-LIFE.md)。
+
+打开 **index.html** 即可在支持 WebGL 2 的桌面浏览器体验。点左侧「四季映画」，可观看或改编 Mochi 和 Pochi 的四季短片。旧版剧场仍可用，点 **双人剧场 → 湖畔一日 · 60 秒**。剧场支持暂停、拖动和慢放。3.7 另行发行的 Qiting-Lakeside-4K.mp4 附带配乐与泉水声，网页初始静音。手机建议使用已配置的私有 HTTPS 预览，iOS 的文件预览可能不执行脚本。本包未部署至 Muse。
 
 ## 从池畔走进茶室
 
@@ -37,7 +43,7 @@
 
 先从「镜头 → 影调」选择电影、柔光或原色。电影模式强化接触阴影、亮部光晕与边缘明暗，柔光降低反差。设备发热时可选原色，关闭摄影景深。海岛漫游的天气栏可直接拍 4K 照片。短片使用独立灯光与后期，调节庄园影调不会改变分镜。
 
-同一站点上的 3.6、3.7、3.8、4.0、4.1、4.2 和 4.3 共用三组存档及其备份。升级前请先在旧版「存档」中导出 JSON。更换网址或单页文件后，可从新版导入。回退时请使用原版导出的备份，在独立地址验证。
+同一站点上的 3.6、3.7、3.8、4.0、4.1、4.2、4.3、4.4 和 5.0 预览共用三组存档及其备份。升级前请先在旧版「存档」中导出 JSON。更换网址或单页文件后，可从新版导入。回退时请使用原版导出的备份，在独立地址验证。
 
 点「存档 → 恢复修改前备份」会把当前庭院存为新的备份，再切换到上一个进度。想撤销这次恢复，再点一次即可。每个庭院只保留一份修改前备份，下一次修改家具、导入或重建庭院都可能更新它。想长期保留某个进度，请导出 JSON。写入失败时仍留在当前庭院。
 
@@ -67,9 +73,9 @@
 
 ## 从源码构建
 
-开发包的 source 目录包含源码、单页及静态站点。checkpoints 目录保留多个旧版单页，含 Qiting-v4.2.html 供回退对照。回退网页无法回退同源存档。
+本轮的 5.0 预览包提供单页、静态站点 dist、验收记录和相对 4.3 基线的源码补丁。另附 4.4 预览供行为对照。源码从干净的 abf0777 开始，先用 git apply --check 检查补丁，再用 git apply 应用。回退网页无法回退同源存档。
 
-从 GitHub 克隆后，请在仓库根目录先运行下方还原命令，再执行模型验证。重新生成的 GLB 和 Blender 文件不纳入版本控制。开发包需要 Node.js 24 和 Python 3.11 或更新版。解压后在 source 目录执行以下命令。前两步将校验分块、还原两位居民、庄园和 Blender 工程并安装锁定的依赖。
+从 GitHub 克隆后，请在仓库根目录先运行下方还原命令，再执行模型验证。重新生成的 GLB 和 Blender 文件不纳入版本控制。本地验证使用 Node.js 24。请准备 Python 3.11 或更新版，在仓库根目录执行以下命令。前两步将校验分块、还原两位居民、庄园和 Blender 工程并安装锁定的依赖。
 
 ```sh
 python3 ops/materialize-assets.py
@@ -78,15 +84,15 @@ npm run build
 npm run check
 ```
 
-设置环境变量 CHROME 指向 Chromium 后可继续运行 npm test、npm run smoke、npm run qa:lake、npm run qa:acting、npm run qa:film、npm run qa:display、npm run qa:seasons 和 npm run qa:preview。用 node island-photo-test.cjs 测试刚进海岛立即拍照。软件渲染环境请逐项执行，避免同时启动多组 4K 拍摄。运行结果见 [TEST_REPORT.md](TEST_REPORT.md)。源码包附有可直接打开的 index.html。Muse 交接包只需使用 dist 目录。请将备份服务和个人存档保留在站点目录之外。
+设置环境变量 CHROME 指向 Chromium 后可继续运行 npm test、npm run smoke、npm run qa:living、npm run qa:lake、npm run qa:acting、npm run qa:film、npm run qa:display、npm run qa:seasons 和 npm run qa:preview。用 node island-photo-test.cjs 测试刚进海岛立即拍照。软件渲染环境请逐项执行，避免同时启动多组 4K 拍摄。运行结果见 [TEST_REPORT.md](TEST_REPORT.md)。构建后可直接打开 index.html。用静态站点预览时只提供 dist 目录。请将备份服务和个人存档保留在站点目录之外。
 
 ### 检查手动检查点和旧版存档
 
 构建当前版后，运行 `npm run qa:checkpoint`。第一步执行 `node manual-checkpoint-test.cjs`，用 IndexedDB 和 localStorage 分别验证检查点的创建、导出和导入、恢复与撤销、更新和删除，覆盖写入失败、其他标签页更新和庭院隔离。这一步也包含在 `npm run smoke` 中。
 
-第二步在两个独立的浏览器环境中分别启动 3.7 和 4.2，用合成数据检查同源升级。它会对照当前庭院在页面和 IndexedDB 中的居民、家具、花圃与音量，并逐项比较另外两座庭院和三份备份。这两步暂停动画帧，仅检查启动和存档。
+第二步在两个独立的浏览器环境中分别启动 3.7 和 4.2，用合成数据检查同源升级。它会对照当前庭院在页面和 IndexedDB 中的居民、家具、花圃与音量，并逐项比较另外两座庭院和三份备份。第三步使用两份隔离的浏览器资料测试实际 JSON 下载、私人日期选择、导入和撤销，再用脱敏模拟档测试从预览版回退到 4.3 并升级回来。三步都暂停动画帧，仅检查启动和存档。
 
-脚本优先读取开发包内的 `../checkpoints/Qiting-v3.7.html` 和 `../checkpoints/Qiting-v4.2.html`。缺少单页时，使用 Git 和 tar 从本地提交 `5a12a13` 和 `9ff30cb` 临时构建相应版本，沿用已安装的依赖。浅克隆缺少这些提交时，可用完整克隆或直接指定旧版单页，例如 `node checkpoint-test.cjs ../checkpoints/Qiting-v4.2.html 4.2.0`。
+脚本优先读取 `../checkpoints` 中已有的 `Qiting-v3.7.html`、`Qiting-v4.2.html` 与 `Qiting-v4.3.html`。缺少单页时，使用 Git 和 tar 从本地提交 `5a12a13`、`9ff30cb` 和 `abf0777` 临时构建相应版本，沿用已安装的依赖。浅克隆缺少这些提交时，可用完整克隆或直接指定旧版单页，例如 `node checkpoint-test.cjs ../checkpoints/Qiting-v4.2.html 4.2.0`。
 
 - [摄影与镜头](CAMERA.md) · [自由探索](ROAM.md) · [生活与离线规则](docs/MIND.md)
 - [角色与空间材质](docs/RESIDENTS.md) · [短片渲染](docs/FILM.md) · [可选个人备份](cloud/README.md)
@@ -131,7 +137,7 @@ npm run check
 
 ## 打开或交接
 
-- 单页版 Qiting-v4.3.html 可以在支持 WebGL 2 和 JavaScript 的桌面浏览器中直接打开。开发包 source 目录的 index.html 与它相同。
+- 单页版 Qiting-v5.0-preview.html 可以在支持 WebGL 2 和 JavaScript 的桌面浏览器中直接打开。它与本版本从仓库构建的 index.html 相同。
 - Muse 交接包内有 MUSE_PROMPT.md 和 dist 目录。请把交接指令和目录一起交给宿主。用 dist/index.html 作为静态站点入口，保留 maps 和 audio 两个子目录及其他相对路径。无需配置密钥。
 - 手机建议用 Safari 或 Chrome 打开已部署的 HTTPS 网址。系统文件预览可能禁用脚本。网页需要允许内联脚本，抛球功能还需 WebAssembly。联网首次完整访问并完成缓存后，同一浏览器可尝试离线重载。清除浏览器数据也会清除离线缓存与本机存档。
 - 进入时采用设备当地时间。想看白天可点「时光」切换午后。初次编译着色器可能需要稍候。
