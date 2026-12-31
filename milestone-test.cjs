@@ -6,7 +6,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright-core");
 const route = ["4.4", "4.5", "4.6", "4.7", "4.8", "4.9", "5.0"];
-const end = route.indexOf(require("./package.json").version.split(".").slice(0,2).join("."));
+const current = require("./package.json").version;
+const end = route.indexOf(current.split(".").slice(0,2).join("."));
 assert(end >= 0);
 const all = process.argv.includes("--route");
 const folder = process.env.QITING_ROUTE || path.join("artifacts", "route");
@@ -34,7 +35,8 @@ const label = "test-garden-date";
     const open = async version => {
       await p.goto(url);
       await p.waitForFunction(() => !!window.MuseBridge, null, { polling:100 });
-      assert.equal(await p.evaluate(() => MuseBridge.read().release),version+".0-preview.1");
+      const expected = version === route[end] ? current : version+".0-preview.1";
+      assert.equal(await p.evaluate(() => MuseBridge.read().release),expected);
       assert.deepEqual(await p.evaluate(() => MuseBridge.read().people.map(q=>q.name)),["Mochi","Pochi"]);
     };
     const click = s => p.evaluate(s => {

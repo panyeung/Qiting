@@ -1,5 +1,7 @@
 # 栖庭 5.0 预览 · 栖庭世界
 
+**5.0.0-preview.2** 调整了三处日常动作。工作室里，一人提前起身时，另一人会慢慢收回视线。品茶时可以捧着茶碗回应同伴。经过熟睡同伴身边时，自动行走的步子更轻，脚步声也会随之减弱。沿用版本 3 存档。
+
 [4.4 到 5.0 的七个版本、存档注意事项和连续升级测试](docs/MILESTONES.md)。本分支同时保留可单独构建的五个中间版本。
 
 在「一起生活 → 活动」选择「协同创作」，两位居民会在工作室先后看向对方。打开「心声」，可以看到共同手记和各自原来的喜好。玩家安排活动不会改写个人喜好。进入庭院时，居民可以按当前状态问候。详见 [日常与记忆](docs/MIND.md)。
@@ -73,7 +75,7 @@
 
 ## 从源码构建
 
-本轮的 5.0 预览包提供单页、静态站点 dist、验收记录和相对 4.3 基线的源码补丁。另附 4.4 预览供行为对照。源码从干净的 abf0777 开始，先用 git apply --check 检查补丁，再用 git apply 应用。回退网页无法回退同源存档。
+首版 5.0 预览包提供单页、静态站点 dist、验收记录和相对 4.3 基线的源码补丁。另附 4.4 预览供行为对照。使用该包时从干净的 abf0777 开始，先用 git apply --check 检查补丁，再用 git apply 应用。回退网页无法回退同源存档。
 
 从 GitHub 克隆后，请在仓库根目录先运行下方还原命令，再执行模型验证。重新生成的 GLB 和 Blender 文件不纳入版本控制。本地验证使用 Node.js 24。请准备 Python 3.11 或更新版，在仓库根目录执行以下命令。前两步将校验分块、还原两位居民、庄园和 Blender 工程并安装锁定的依赖。
 
@@ -85,6 +87,12 @@ npm run check
 ```
 
 设置环境变量 CHROME 指向 Chromium 后可继续运行 npm test、npm run smoke、npm run qa:living、npm run qa:lake、npm run qa:acting、npm run qa:film、npm run qa:display、npm run qa:seasons 和 npm run qa:preview。用 node island-photo-test.cjs 测试刚进海岛立即拍照。软件渲染环境请逐项执行，避免同时启动多组 4K 拍摄。运行结果见 [TEST_REPORT.md](TEST_REPORT.md)。构建后可直接打开 index.html。用静态站点预览时只提供 dist 目录。请将备份服务和个人存档保留在站点目录之外。
+
+### 复核居民动作
+
+构建后设置 `CHROME`。用 `node garden-motion-test.cjs` 核对骨骼位置和转头幅度，用 `node footstep-test.cjs` 检查落脚时机和声音峰值。前者已纳入 `npm run check`，后者随 `npm run qa:living` 执行。
+
+运行 `node keepsakes-view.cjs --motion` 可快速抽查定帧。安装带 libx264 的 FFmpeg 后，运行 `npm run qa:motion` 可离线生成连续画面，默认保存在 `artifacts/fixtures/frames/` 和 `artifacts/fixtures/Qiting-motion.mp4`。设置 `QITING_EVIDENCE` 可改用其他输出目录。样片使用合成庭院、固定灯光和专用机位，无声。软件渲染需要几分钟，请与其他图形测试分开运行。
 
 ### 检查手动检查点和旧版存档
 

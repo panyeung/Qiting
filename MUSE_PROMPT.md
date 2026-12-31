@@ -14,6 +14,8 @@
 
 在全新的测试庭院里安排一次协同创作。两位坐稳五个模拟秒后打开「心声」，查看共同手记，确认 Mochi 仍喜欢品茶、Pochi 仍喜欢游戏。重载页面，观察共同次数是否只增加一次。打开「家园」，仅授权工作室画墙。锁定画作后整理庭院，确认画作还在。
 
+请在工作室侧面观察两位居民入座和离席，确认都从外侧绕过椅背。请在和室确认品茶时捧碗回应，杯沿和双手跟随转身。开启环境声后，分别听自主经过床边和手动行走的脚步声。
+
 在「回忆」添加一个虚构的当日纪念日，试用补庆、跳过和庆祝，检查同一事件同一年只有一次礼物。将生活倍率改为 5 倍时，日期应保持不变。切换庭院应看不到刚才的私人日期。使用脱敏测试档检查导入和撤销。只用合成日期验证 MuseBridge.read() 与不含私人日期的本地导出均不泄露日期和相关历史。相册默认关闭，开启后拍照，关闭后已保存的缩略图仍可查看。不要上传照片、个人数据或存档。
 
 请对照 docs/GARDEN-LIFE.md 和真机记录表，分别检查横竖屏、进入后台、低内存恢复和拍摄。回庭不能重复问候或切换镜头，载入已有存档不能重复赠礼。只记录实际观察结果。
@@ -61,7 +63,7 @@ home.read().travel
 | home.play("Mochi","挥手") | 名称见 read().moves。击掌在双人剧场播放 |
 | home.propose("盆栽",-12,15) | 用户确认后在当前楼层尝试放置 |
 
-read().release 为 5.0.0-preview.1。read().storyboard 返回电影播放状态。read().graphics 包含 ready、profile、tier、fps、p95、pixels、reason 和 restores 等字段。read().camera 提供镜头模式、位置、跟随目标和自动观赏状态。read().routine 提供模式、相伴时间与次数，模式索引见 read().modes 和 read().scenes。read().audio 返回镜头区域和声音开关，read().lighting 返回各区域当前灯光强度。声音由用户点按页面开启。
+read().release 为 5.0.0-preview.2。read().storyboard 返回电影播放状态。read().graphics 包含 ready、profile、tier、fps、p95、pixels、reason 和 restores 等字段。read().camera 提供镜头模式、位置、跟随目标和自动观赏状态。read().routine 提供模式、相伴时间与次数，模式索引见 read().modes 和 read().scenes。read().audio 返回镜头区域和声音开关，read().lighting 返回各区域当前灯光强度。声音由用户点按页面开启。
 
 返回 true 只表示已接受指令。请轮询 read().travel，并检查每位居民的 phase、remaining、seat 和 action。seat 是待用座位，action 是当前活动。两个 action 分别为 matcha0、matcha1 且 remaining 为零时说明均已到达茶席。手记和生活状态来自本地模拟。
 

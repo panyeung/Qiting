@@ -1,7 +1,7 @@
 import { ironPot } from "./craft";
 import * as T from "three";
 import { placeTea } from "./upholstery";
-import { wings, posts } from "./layout";
+import { wings, posts, studioKeyboard } from "./layout";
 const V = (x, y, z) => new T.Vector3(x, y, z),
   pi = Math.PI;
 const ink = 0x303936,
@@ -176,14 +176,14 @@ export function furnish({
         greenery(p, b, 0.96, -8.65, 0.86);
         pendant(p, a, 0.28, -7.92, 3.44);
         // low drawing tablet, brass stylus, keyboard and jointed light
-        B(p, a, 1.15, -5.36, 0.88, 0.044, 0.39, ink);
+        B(p, a, 1.15, studioKeyboard.z, studioKeyboard.width, 0.044, studioKeyboard.depth, ink);
         for (let j = -4; j <= 4; j++)
           for (let k = 0; k < 3; k++)
             B(
               p,
               a + j * 0.087,
               1.18,
-              -5.46 + k * 0.1,
+              studioKeyboard.z + (k - 1) * 0.1,
               0.072,
               0.029,
               0.077,

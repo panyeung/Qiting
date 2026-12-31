@@ -19,7 +19,7 @@ import { savePhoto } from "./photo-album";
 import { mindPanel } from "./mind-panel";
 import { createKeepsakes } from "./keepsakes";
 import { deskSketch } from "./studio-prints";
-import { companionGlance } from "./companionship";
+import { poseResident } from "./garden-motion";
 import { Homecoming } from "./homecoming";
 import { tidyHousehold, setHouseholdFilming } from "./household";
 import { openCalendar, hasPrivateDates, withoutPrivateDates } from "./chronicle";
@@ -41,7 +41,6 @@ import {
   room,
   lightingPlan,
   hourOf,
-  pairs,
   titles,
   nextPair,
 } from "./routine";
@@ -64,9 +63,8 @@ import {
   pendants,
   laundry,
 } from "./estate";
-import { actor, moves, lengths } from "./plush";
+import { actor, moves } from "./plush";
 import { studio } from "./stage";
-import { studioGlance } from "./studio-glance";
 import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
@@ -380,7 +378,7 @@ function actors() {
       scene.add(line);
       lines.push(line);
     }
-    return { ...a, clock: 0, cycle: 0, gesture: -1 };
+    return { ...a, clock: 0, cycle: 0, gesture: -1, turn: 0, turnTime: 0 };
   });
   shadow();
 }
@@ -2952,58 +2950,9 @@ function drawWorld(now: number) {
     travel.notice = "";
   }
   folk.forEach((a, i) => {
-    let w = travel.walkers[i],
-      u = a.p.position,
-      q = w.actual;
-    u.set(q.x, q.y, q.z);
-    a.p.rotation.y = w.heading;
+    poseResident(a, travel, i, real, time);
+    const w = travel.walkers[i], u = a.p.position;
     a.p.visible = !(floor === 1 && u.y > 3.2);
-    let k = a.gesture >= 0 ? a.gesture : w.walk ? 1 : 0;
-    if (a.cycle !== k) {
-      a.cycle = k;
-      a.clock = 0;
-    }
-    a.clock += Math.min(real, 0.16);
-    a.follow.update(dt, w.heading, covered(u.x, u.z) ? 0 : v.weather);
-    a.pose(
-      k,
-      k === 1 && a.gesture < 0 ? (w.stride / 0.78) % 1 : a.clock % lengths[k],
-      k === 1 ? T.MathUtils.smoothstep(a.clock, 0, 0.15) : 1,
-      true,
-    );
-    let co = Math.cos(w.heading),
-      si = Math.sin(w.heading);
-    const carrying = i === 1 && w.walk && !w.active && !w.manual && !w.hold && !filming &&
-      v.household?.plan === "gathering" && v.household.stock.wood > 0;
-    a.contact(
-      carrying ? "carry" : w.active?.mode || "",
-      carrying ? 1 : w.blend,
-      time + i * 0.36,
-      (x, z) => {
-        let px = w.pos.x + co * x + si * z,
-          pz = w.pos.z - si * x + co * z;
-        return (
-          travel.plan.height(
-            point(px, pz, +(w.pos.l && !stairs(px, pz))),
-            true,
-          ) - travel.plan.height(w.pos)
-        );
-      },
-      w.walk,
-    );
-    const joint = travel.rhythm.joint;
-    if ([0, 1, 2, 3].includes(joint) && !w.hold) {
-      const cycle = (travel.rhythm.jointTime + 11.2 - i * 0.55) % 12;
-      const turn = cycle < 4 ? Math.pow(Math.sin((Math.PI * cycle) / 4), 2) : 0;
-      a.glance((i ? -1 : 1) * (joint === 0 ? 1 : -1) * turn, cycle);
-    } else if (joint < 0 && !filming && !w.hold) {
-      const turn = companionGlance(travel, i);
-      if (turn) a.glance(turn, v.companion?.session?.elapsed ?? 0);
-    } else if (pairs[joint] === "atelier") {
-      const turn = studioGlance(travel, i, filming);
-      if (turn) a.glance(turn, travel.rhythm.jointTime);
-    }
-    if (a.gesture >= 0 && a.clock >= lengths[k]) a.gesture = -1;
     for (let f of a.fuzz)
       f.visible = view === 1 || cam.position.distanceTo(u) < 18;
     let line = lines[i];
