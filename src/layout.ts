@@ -1,5 +1,8 @@
 // Shared dimensions for rendering, colliders, sound, light and navigation.
 // Local +Z faces the garden. Tea and bath entrances open on the north side.
+export const stepLength = .39; // metres between successive footfalls
+// The near edge stays on the tabletop at z = -5.88.
+export const studioKeyboard = { z: -5.67, width: .88, depth: .39 };
 export const wings = [
   { name: "独立工作室", key: "atelier", x: 22, z: -6, d: 10, entry: 1 },
   { name: "日式茶室", key: "matcha", x: 12, z: 9.5, d: 8, entry: -1 },

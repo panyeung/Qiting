@@ -45,10 +45,19 @@ export function writeWorld(
 ) {
   return new Promise<void>((resolve, reject) => {
     const tx = db.transaction("world", "readwrite");
-    const timer = setTimeout(() => {
+    const abort = () => {
       // If already committed, let the queued completion event decide.
       try { tx.abort(); } catch { return; }
       reject(Error("本机存储超时。"));
+    };
+    // A long WebGL frame can delay both the timer and the preceding
+    // transaction's completion. When the timer itself missed its deadline,
+    // let queued commits run once before aborting. Never renew this grace.
+    const deadline = performance.now() + timeout;
+    let timer = setTimeout(() => {
+      if (performance.now() - deadline > 50)
+        timer = setTimeout(abort, Math.min(timeout, 1000));
+      else abort();
     }, timeout);
     tx.oncomplete = () => { clearTimeout(timer); resolve(); };
     tx.onabort = () => { clearTimeout(timer); reject(tx.error ?? Error("写入中断。")); };

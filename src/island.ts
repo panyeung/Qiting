@@ -5,6 +5,7 @@ import { landscape } from "./island-land";
 import { sights } from "./island-sights";
 import { length, trail, stops, wrap, seasons, elevation } from "./island-map";
 import { log, State } from "./life";
+import { currentSeason, setFixedWeather, syncSeason } from "./season-cycle";
 import { pickIslandFlower } from "./household";
 import { settlement } from "./settlement";
 import { createRoam } from "./roam";
@@ -134,7 +135,7 @@ export function createIsland(
     .join("");
   slider.max = String(length);
   function season() {
-    return v.season || Math.floor(((new Date().getMonth() + 10) % 12) / 3) + 1;
+    return currentSeason(v);
   }
   function night() {
     const hour = v.hour < 0 ? new Date().getHours() : v.hour;
@@ -259,12 +260,13 @@ export function createIsland(
         return;
       case "seasonIsland":
         v.season = (season() % 4) + 1;
+        syncSeason(v);
         break;
       case "hourIsland":
         v.hour = night() ? 13 : v.hour === 17 ? 21 : 17;
         break;
       case "weatherIsland":
-        v.weather = (v.weather + 1) % 3;
+        setFixedWeather(v, (v.weather + 1) % 3);
         break;
       case "paceIsland":
         pace = pace === 1 ? 3 : pace === 3 ? 8 : 1;

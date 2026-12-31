@@ -1,4 +1,5 @@
 import * as T from "three";
+import type { CameraSubject } from "./camera/spatial";
 // Leaves sample the real crowns, so trunk layout and seasonal colour changes stay aligned.
 export function atmosphere(
   scene: T.Scene,
@@ -6,6 +7,7 @@ export function atmosphere(
   roof: T.Group,
   cam: T.PerspectiveCamera,
   mobile: boolean,
+  subjects: readonly CameraSubject[],
 ) {
   const sky = new T.Mesh(
     new T.SphereGeometry(325, 36, 22),
@@ -216,6 +218,7 @@ export function atmosphere(
     const material = new T.ShaderMaterial({
       uniforms: {
         leaf: { value: leaves },
+        subjects: { value: [new T.Vector3(), new T.Vector3()] },
         clock: t,
         light: { value: 1 },
         vh: { value: innerHeight },
@@ -224,9 +227,19 @@ export function atmosphere(
       },
       vertexColors: true,
       vertexShader: `uniform float clock,vh,leafSize;uniform vec3 conditions;varying vec3 rgb;
+     uniform vec3 subjects[2];
+     // Match each sightline in camera space. Leave background leaves intact.
+     bool obscures(vec3 p, vec3 actor, float radius) {
+       if (actor.z >= -.5 || p.z <= actor.z + .48 || p.z >= 0.) return false;
+       float scale = p.z / actor.z;
+       return distance(p.xy, actor.xy * scale) < radius + .95 * scale;
+     }
      void main(){vec3 p=position;float k=sin(p.x*7.2+p.z*9.);p.x+=(.048+.096*conditions.x)*sin(clock*1.7+p.x*.8+p.z*.32+k*.5);
      vec4 v=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;
-     gl_PointSize=clamp(leafSize*vh*projectionMatrix[1][1]*(.36+.13*k)/(-v.z),1.,110.);
+     float radius=leafSize*(.36+.13*k);
+     gl_PointSize=clamp(vh*projectionMatrix[1][1]*radius/(-v.z),1.,110.);
+     if(obscures(v.xyz,subjects[0],radius) || obscures(v.xyz,subjects[1],radius))
+       gl_Position=vec4(2.,2.,2.,1.);
      rgb=mix(color,vec3(.85,.92,.97),.8*conditions.y)*(.93+k*.34);}`,
       fragmentShader: `uniform sampler2D leaf;uniform float light;varying vec3 rgb;
      void main(){vec4 l=texture2D(leaf,gl_PointCoord);if(l.a<.5)discard;
@@ -235,7 +248,13 @@ export function atmosphere(
      }`,
     });
     const obj = new T.Points(geo, material);
-    obj.onBeforeRender = (renderer) => {
+    obj.onBeforeRender = (renderer, _scene, camera) => {
+      const centers = material.uniforms.subjects.value;
+      for (let i = 0; i < centers.length; i++) {
+        if (camera === cam && subjects[i])
+          centers[i].copy(subjects[i].position).applyMatrix4(camera.matrixWorldInverse);
+        else centers[i].set(0, 0, 0);
+      }
       material.uniforms.vh.value =
         renderer.getRenderTarget()?.height || renderer.domElement.height;
     };
