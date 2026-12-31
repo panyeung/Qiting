@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, viewport-fit=cover"
+  />
+  <title>栖庭 · 蜜柑与栗子</title>
+  <!--license-->
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      color: #49382b;
+      background: #fbf0db;
+      font-family: system-ui, sans-serif;
+    }
+    body {
+      margin: 0;
+      overflow: hidden;
+    }
+    main {
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      isolation: isolate;
+    }
+    canvas {
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      touch-action: none;
+      cursor: grab;
+      width: 100%;
+      height: 100%;
+    }
+    canvas:active {
+      cursor: grabbing;
+    }
+    header,
+    footer {
+      text-align: center;
+      pointer-events: none;
+      padding: 0 12px;
+    }
+    header {
+      margin-top: max(5vh, env(safe-area-inset-top));
+    }
+    small {
+      font: 600 12px system-ui;
+      letter-spacing: 0.29em;
+      color: #8a5a36;
+    }
+    h1 {
+      font:
+        600 clamp(26px, 4.3vw, 48px) / 1.3 "Songti SC",
+        "Noto Serif CJK SC",
+        serif;
+      letter-spacing: 0.09em;
+      margin: 8px 0;
+    }
+    em {
+      font: 400 0.64em serif;
+      color: #a36c45;
+      padding: 0 0.34em;
+    }
+    footer {
+      margin-bottom: max(4vh, env(safe-area-inset-bottom));
+    }
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 4px;
+      margin: auto;
+      width: fit-content;
+      padding: 5px;
+      border-radius: 26px;
+    }
+    nav:first-of-type {
+      background: #fffaf0d9;
+      box-shadow: 0 3px 25px #693c1c10;
+    }
+    button {
+      pointer-events: auto;
+      border: none;
+      border-radius: 24px;
+      background: none;
+      color: #67442b;
+      font-size: 15px;
+      min-height: 41px;
+      padding: 0 18px;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    button:hover {
+      background: #f5e1bf;
+    }
+    button[aria-pressed="true"] {
+      background: #345f54;
+      color: white;
+    }
+    output {
+      display: block;
+      font-size: 13px;
+      color: #6d503a;
+      letter-spacing: 0.06em;
+      min-height: 29px;
+    }
+    @media (max-width: 540px) {
+      button {
+        padding: 0 10px;
+        font-size: 14px;
+      }
+      nav {
+        gap: 0;
+      }
+      header {
+        margin-top: 10vh;
+      }
+      footer {
+        margin-bottom: 7vh;
+      }
+    }
+    @media (max-height: 510px) {
+      header {
+        position: absolute;
+        left: 1vw;
+        top: 0;
+      }
+      header small,
+      output {
+        display: none;
+      }
+      h1 {
+        font-size: 21px;
+      }
+      footer {
+        position: absolute;
+        bottom: 0;
+        width: 100%;
+        margin-bottom: 1vh;
+      }
+      nav {
+        display: inline-flex;
+      }
+      button {
+        font-size: 13px;
+        padding: 0 9px;
+        min-height: 32px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <small>栖庭　/　湖畔初遇</small>
+      <h1>蜜柑<em>与</em>栗子</h1>
+    </header>
+    <canvas aria-label="两只幼崽的三维预览，可拖动旋转"></canvas>
+    <footer>
+      <output aria-live="polite">轻点摸摸它们　·　拖动转一圈</output>
+      <nav id="pose" aria-label="动作">
+        <button data-action="stand">站立</button
+        ><button data-action="walk">散步</button
+        ><button data-action="trot">小跑</button
+        ><button data-action="sit">坐下</button
+        ><button data-action="down">趴下</button
+        ><button data-action="sleep">睡觉</button>
+      </nav>
+      <nav id="views" aria-label="视角与光线">
+        <button data-action="front">正面</button
+        ><button data-action="side">侧面</button
+        ><button data-action="back">背面</button
+        ><button data-action="light">逆光</button
+        ><button data-action="pet">摸摸</button>
+      </nav>
+    </footer>
+  </main>
+  <!--viewer-->
+</html>
