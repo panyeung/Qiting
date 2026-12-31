@@ -101,10 +101,17 @@
       const resume = () => {
         if (!hasViewport()) return;
         window.removeEventListener("resize", resume);
+        window.visualViewport?.removeEventListener("resize", resume);
+        window.removeEventListener("pageshow", resume);
+        document.removeEventListener("visibilitychange", resume);
         watchdog = window.setTimeout(timeout, 22000);
         launch();
       };
+      // Some hosts only report the restored page, without a window resize.
       window.addEventListener("resize", resume);
+      window.visualViewport?.addEventListener("resize", resume);
+      window.addEventListener("pageshow", resume);
+      document.addEventListener("visibilitychange", resume);
     },
     show,
     done() {

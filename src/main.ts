@@ -37,7 +37,7 @@ import { openCalendar, hasPrivateDates, withoutPrivateDates } from "./chronicle"
 import { exportGarden } from "./garden-export";
 import { Director, styles, delays } from "./camera/director";
 import { Lens } from "./camera/lens";
-import { Transition, Occlusion } from "./camera/spatial";
+import { Transition, Occlusion, type CameraSubject } from "./camera/spatial";
 import { Rig, save, read, clamp } from "./camera/rig";
 import { input } from "./camera/input";
 import { covered, wingAt } from "./layout";
@@ -156,7 +156,13 @@ const keepsakes = createKeepsakes();
 const sketches = [deskSketch(0), deskSketch(1)];
 world.add(keepsakes.root);
 scene.environment = probe();
-const outdoorLight = atmosphere(scene, garden, roof, cam, innerWidth < 680);
+const autoSubjects: CameraSubject[] = [];
+const residentSubjects = Array.from({ length: 2 }, () => ({
+  position: new T.Vector3(), clearance: 0.48,
+}));
+const outdoorLight = atmosphere(
+  scene, garden, roof, cam, innerWidth < 680, autoSubjects,
+);
 scene.environmentIntensity = 0.23;
 const projectFilm = projection(base);
 const control = new OrbitControls(cam, canvas);
@@ -2685,7 +2691,7 @@ function renderRig(dt) {
     view === 1 || (view === 0 && rig.radius < 45)
       ? [base, upper, walls, roof, eaves, garden, ...items]
       : [];
-  cover.update(cam, rig.center, roots, dt, view);
+  cover.update(cam, rig.center, roots, dt, view, autoSubjects);
 }
 
 window.addEventListener("pagehide", remember);
@@ -3139,7 +3145,20 @@ function drawWorld(now: number) {
   });
   weatherField.tick(time, budget.tier);
   direct(now, dt);
+  autoSubjects.length = 0;
   if (!locked && !(director.active && director.style === 3)) {
+    if (director.active && view === 1 && !pinned) {
+      for (let i = 0; i < folk.length; i++) {
+        if (!paired && who !== i) continue;
+        const subject = residentSubjects[i];
+        const activity = travel.walkers[i].active;
+        subject.position.copy(folk[i].p.position);
+        subject.position.y += activity?.mode === "lie" ? 0.3 : 0.9;
+        // The work light and the drawing tablet share a mesh with the chair.
+        subject.clearance = activity?.key.startsWith("atelier") ? 1.8 : 0.48;
+        autoSubjects.push(subject);
+      }
+    }
     renderRig(dt);
     if (
       !Number.isFinite(cam.position.length()) ||

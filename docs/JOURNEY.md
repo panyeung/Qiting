@@ -1,6 +1,6 @@
 # 从栖庭 5.0 到 6.0 · 庭院来信
 
-6.0.0-preview.1 是可在本机体验的双人开发预览。用支持 WebGL 2 的桌面浏览器打开单页，选择左侧「一起生活 → 活动 → 庭院来信」。打开信件不会发出邀约。来信只呈现当前庭院的记录和建议。
+6.0.0-preview.2 是可在本机体验的双人开发预览。用支持 WebGL 2 的桌面浏览器打开单页，选择左侧「一起生活 → 活动 → 庭院来信」。打开信件不会发出邀约。来信只呈现当前庭院的记录和建议。
 
 ## 陪 Mochi 和 Pochi 一次
 
@@ -41,6 +41,8 @@
 
 - `npm run check` 包含六版新增的规则测试。`node letter-test.cjs` 单独验证来信、预订、60 倍速到达、跨三次离线的存取与撤销。
 - `npm run qa:journey` 在当前构建检查界面、邀约、收藏、布置、重载、撤销和天气。截图写入 artifacts/letters 与 artifacts/season-cycle。测试只使用合成庭院。
-- `node milestone-test.cjs --route` 依次在同一测试来源打开 4.4 至 6.0 的十三份独立单页。QITING_ROUTE 指向这些文件的目录。5.0 使用 preview.3，其余用各版 preview.1。测试冻结动画，持续运行和画面恢复另外复核。早期七版资料见[历史记录](MILESTONES.md)。
+- `node milestone-test.cjs --route` 依次在同一测试来源打开 4.4 至 6.0 的十三份独立单页。QITING_ROUTE 指向这些文件的目录。5.0 使用 preview.3，6.0 使用 preview.2，其余用各版 preview.1。测试冻结动画，持续运行和画面恢复另外复核。早期七版资料见[历史记录](MILESTONES.md)。
+- `npm run qa:stability` 检查窄屏、桌面双人自动观赏和 Chromium 中的嵌入页恢复。另用装有 Playwright 对应 WebKit 构建的环境运行 `node webview-stability-test.cjs --webkit`，再追加 `--safe` 测轻量入口。
+- `node pressure-recovery-test.cjs` 单独启动临时 Chromium，发送严重内存压力通知，确认测试数据已写入 IndexedDB 后终止该测试页的渲染进程。在同一临时资料中用轻量入口重开。该脚本只操作自己新开的测试浏览器，需单独执行。
 
 本地预览未发布。iPhone Safari 与 Muse 的同机启动、旋屏、恢复、离线和拍摄需在实际设备上核对，尤其是 #3 的空屏。真实线上检查仍需要获准的目标环境。

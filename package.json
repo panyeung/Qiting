@@ -1,6 +1,6 @@
 {
   "name": "qiting-lake-house",
-  "version": "6.0.0-preview.1",
+  "version": "6.0.0-preview.2",
   "description": "栖庭 · 湖畔一日",
   "main": "src/main.ts",
   "scripts": {
@@ -12,6 +12,7 @@
     "qa:seasons": "node storyboard-test.cjs && node sequence-clip.cjs",
     "qa:lake": "node scene43-test.cjs",
     "qa:checkpoint": "node manual-checkpoint-test.cjs && node checkpoint-test.cjs && node rollback-test.cjs",
+    "qa:stability": "node auto-framing-test.cjs && node auto-framing-test.cjs --desktop && node webview-stability-test.cjs && node webview-stability-test.cjs --safe",
     "qa:display": "node display-test.cjs && node clip-test.cjs && node viewport-recovery-test.cjs",
     "smoke": "node checks.cjs && node roomtest.cjs && node disttest.cjs && node storage-test.cjs && node manual-checkpoint-test.cjs && node island-smoke.cjs && node workshop-test.cjs",
     "qa:preview": "node migration-test.cjs && node upgrade-test.cjs && node stage-photo-test.cjs && node feature-smoke.cjs && node camera-walk.cjs && node camera-test.cjs",

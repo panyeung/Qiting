@@ -6,6 +6,8 @@
 
 请在隔离的预览地址测试。优先用 iPhone 的 Muse App 和 Safari 各打开一次，检查主宅、池塘、底栏和两位居民是否同时出现。点「海岛漫游」并依次打开飞瀑、花圃、湖畔和海岸，测试一起散步、浇水、切换季节及回庭。查看 window.MuseBridge.read().island.active；漫游期间庄园写指令暂停，回庭后再测试。若发生空屏，请记录设备、系统、打开方式、画面、错误与是否能读取 MuseBridge，勿附个人存档。
 
+请在同一部手机上分别复查普通入口和 `#safe`，并核对版本为 6.0.0-preview.2。若能控制宿主，先让页面以 1 × 1 占位，展开后检查能否出现庭院。再设为春季、午后和暂停，在来信选「找灵感」。横竖屏切换两次，退到后台再返回，重载后核对这些选择。暂停映画和剧场后分别复验旋屏，回庭试拍。记录系统是否重载了整个页面，以及恢复前后的诊断信息。请勿提交个人日期、照片或存档。
+
 回庭后再点工作室、茶室、温泉馆和连廊，核对四个镜头对应的声音区域。用「一起生活」依次邀请协同创作、茶室品茗、桧木内汤。确认两只各占一个位置，保留原有活动及相应计数。新活动的键依次是 atelier、matcha 和 hinoki，左、右位置分别追加 0 和 1。请保留 14 区灯光、自动让行和存档迁移。不可把新数据写回旧槽位。
 
 再测试「一起生活 → 沙发小坐 → 一起观影 → 双人游戏」。每次等双方抵达再切换。确认影院银幕动态显示山景、二楼两只分别在各自座位。检查常闭门阻拦、抛球与清理、存档导出。打开「一起生活 → 日常」选择「优先结伴」并观察手记。通过「声音」分别开启两路音频，切到温泉试听。请保留默认静音和旧档独立键位。只汇报亲自观察到的结果。
@@ -69,7 +71,7 @@ home.read().travel
 | home.play("Mochi","挥手") | 名称见 read().moves。击掌在双人剧场播放 |
 | home.propose("盆栽",-12,15) | 用户确认后在当前楼层尝试放置 |
 
-read().release 为 6.0.0-preview.1。read().storyboard 返回电影播放状态。read().graphics 包含 ready、profile、tier、fps、p95、pixels、reason 和 restores 等字段。read().camera 提供镜头模式、位置、跟随目标和自动观赏状态。read().routine 提供模式、相伴时间与次数，模式索引见 read().modes 和 read().scenes。read().audio 返回镜头区域和声音开关，read().lighting 返回各区域当前灯光强度。声音由用户点按页面开启。
+read().release 为 6.0.0-preview.2。read().storyboard 返回电影播放状态。read().graphics 包含 ready、profile、tier、fps、p95、pixels、reason 和 restores 等字段。read().camera 提供镜头模式、位置、跟随目标和自动观赏状态。read().routine 提供模式、相伴时间与次数，模式索引见 read().modes 和 read().scenes。read().audio 返回镜头区域和声音开关，read().lighting 返回各区域当前灯光强度。声音由用户点按页面开启。
 
 返回 true 只表示已接受指令。请轮询 read().travel，并检查每位居民的 phase、remaining、seat 和 action。seat 是待用座位，action 是当前活动。两个 action 分别为 matcha0、matcha1 且 remaining 为零时说明均已到达茶席。手记和生活状态来自本地模拟。
 
