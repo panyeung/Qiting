@@ -1,6 +1,10 @@
 import type { State } from "./life";
 import type { Travel } from "./travel";
 import { requestPicnic, cancelPicnic } from "./companionship";
+import {
+  arrangements, endHomeProject, homeProjectIdea, homeProjectSummary,
+  pauseHomeProject, projectSitesOpen, requestHomeProject,
+} from "./home-project";
 import { local, type Language } from "./language";
 import {
   canMeet, canPicnic, changePlan, collect, donate, exhibit, household, lockTrace,
@@ -65,6 +69,8 @@ export function mountHousehold(el: HTMLElement, v: State, lang: Language, change
     cup: t("茶杯", "Cup", "湯飲み"), book: t("画册", "Sketchbook", "画帳"), toy: t("玩具", "Toy", "おもちゃ"),
   };
   const key = () => [h.step, canMeet(v), canPicnic(v), v.season, v.weather, v.routine.mode,
+    homeProjectIdea(v), h.project?.stage, h.project?.paused, projectSitesOpen(h),
+    v.people[0].energy >= 30, v.people[1].energy >= 30,
     v.companion?.picnic?.phase, h.picnics, h.decor.seasonal.item, ...traces.map(k => h.traces[k])].join("/");
   let drawn = "";
   function draw() {
@@ -77,10 +83,11 @@ export function mountHousehold(el: HTMLElement, v: State, lang: Language, change
       parent.appendChild(node);
       return node;
     }
-    function group(label: string, index: number) {
+    let index = 0;
+    function group(label: string) {
       const section = add(root, "details");
       add(section, "summary", label);
-      section.open = expanded[index] ?? false;
+      section.open = expanded[index++] ?? false;
       return section;
     }
     function button(parent: Node, label: string, run: () => boolean | void, disabled = false) {
@@ -95,6 +102,7 @@ export function mountHousehold(el: HTMLElement, v: State, lang: Language, change
         draw();
         if (save) changed();
       };
+      return b;
     }
     const lock = t("锁定", "Pin", "固定"), unlock = t("解锁", "Unpin", "固定解除");
     add(root, "h3", t("家里的小计划", "Plans at home", "おうちの計画"));
@@ -117,7 +125,47 @@ export function mountHousehold(el: HTMLElement, v: State, lang: Language, change
     }
     if (!v.speed || v.routine.mode === 2)
       add(root, "p", t("暂停或只听安排时，居民不会自行推进。", "Automatic progress stops when paused or on manual only.", "一時停止中と指示待ちの間は自動で進みません。"));
-    const basket = group(t("花圃与野餐", "Garden and picnics", "花畑とピクニック"), 0);
+    const project = h.project, idea = homeProjectIdea(v);
+    const projectTitle = t("一起布置", "Decorate together", "二人で模様替え");
+    const badge = project ? ` · ${project.stage}/2` : idea ? t(" · 有提议", " · Idea", " · 提案あり") : "";
+    const section = group(projectTitle + badge);
+    section.dataset.project = "";
+    add(section, "p", homeProjectSummary(v, lang));
+    if (idea) {
+      const choice = arrangements[idea];
+      add(section, "div", `Pochi · ${places.frame} · ${titles.frame[choice.frame - 1]}`);
+      add(section, "div", `Mochi · ${places.fridge} · ${titles.fridge[choice.fridge - 1]}`);
+      if (!project) {
+        add(section, "p", t("每 30 个模拟秒可做一步。完成后保留两处布置，随时可以撤销。",
+          "One step per 30 simulated seconds. The pair stays on display until you undo it or resume rotation.",
+          "シミュレーション時間で30秒ごとに一工程。完成後も飾り続け、いつでも元に戻せます。"));
+        if (!projectSitesOpen(h))
+          add(section, "p", t("先到「展示与收藏」允许这两处展示，解除锁定后再开始。",
+            "In Displays and keepsakes, allow and unpin both spots first.",
+            "「飾りとお気に入り」で両方の展示を許可し、固定を解除してください。"));
+        button(section, t("同意布置", "Approve arrangement", "模様替えを許可"),
+          () => requestHomeProject(v, idea), !projectSitesOpen(h)).dataset.projectAction = "start";
+      } else {
+        add(section, "p", t("中途隐藏、锁定或换上收藏会结束布置。保留你的选择，另一处还原。",
+          "Hiding, pinning or displaying a favorite ends the project. Your choice stays and the other spot is restored.",
+          "非表示、固定、お気に入りの展示で計画を終了。選んだ内容を残し、もう一方を元に戻します。"));
+        const done = project.stage === 2;
+        if (done) {
+          button(section, t("恢复轮换", "Resume rotation", "展示替えを再開"),
+            () => endHomeProject(h, "release")).dataset.projectAction = "release";
+        } else {
+          const paused = project.paused;
+          button(section, paused ? t("继续布置", "Resume decorating", "模様替えを再開") :
+            t("暂停布置", "Pause decorating", "模様替えを一時停止"),
+            () => pauseHomeProject(h, !paused)).dataset.projectAction = paused ? "resume" : "pause";
+        }
+        button(section, done ? t("撤销布置", "Undo arrangement", "元に戻す") :
+          t("取消布置", "Cancel decorating", "模様替えを中止"),
+          () => endHomeProject(h, "undo")).dataset.projectAction = done ? "undo" : "cancel";
+      }
+    }
+
+    const basket = group(t("花圃与野餐", "Garden and picnics", "花畑とピクニック"));
     add(basket, "p", t(`Mochi 照料花木和茶树，生长 ${h.growth}/3。雨天长得快，冬天休眠。`,
       `Mochi’s flowers and tea · ${h.growth}/3. Rain speeds growth. Winter pauses it.`,
       `Mochi の花とお茶 · ${h.growth}/3。雨で早く育ち、冬は休みます。`));
@@ -135,7 +183,7 @@ export function mountHousehold(el: HTMLElement, v: State, lang: Language, change
       button(basket, t("预约野餐", "Plan a picnic", "ピクニックの約束"), () => requestPicnic(travel));
     }
 
-    const supplies = group(t("赠送与共享", "Gifts and sharing", "贈り物と共有"), 1);
+    const supplies = group(t("赠送与共享", "Gifts and sharing", "贈り物と共有"));
     add(supplies, "p", t("赠送会立即转交。共享只开放指定数量，用前可以撤销。海岛采回的花先放入你的库存。",
       "Gifts transfer now. Shared amounts can be withdrawn until used. Picked island flowers go into your stock.",
       "贈り物はすぐに渡します。共有分は使われるまで取り消せます。島の花はまず自分の持ち物へ。"));
@@ -149,11 +197,15 @@ export function mountHousehold(el: HTMLElement, v: State, lang: Language, change
       }
       if (h.shared[k]) button(supplies, t("撤销共享", "Withdraw", "共有を解除"), () => share(h, k, 0));
     }
-    const room = group(t("展示与收藏", "Displays and keepsakes", "飾りとお気に入り"), 2);
+    const room = group(t("展示与收藏", "Displays and keepsakes", "飾りとお気に入り"));
     add(room, "p", t("允许后，居民会在这里轮换作品。锁定保留原位，收藏可随时找回。", "Allow changes per spot. Pin to keep in place or save for later.", "場所ごとに許可。固定するとそのまま、保存すると後で再展示できます。"));
     for (const k of sites) {
       const d = h.decor[k], title = (n: number) => titles[k][n - 1];
       add(room, "h3", places[k] + (d.allowed && d.item ? " · " + title(d.item) : ""));
+      if (project && (k === "frame" || k === "fridge"))
+        add(room, "div", t("共建中。隐藏、锁定或换上收藏会结束布置。",
+          "Part of the project. Hiding, pinning or replacing ends it.",
+          "模様替え中。非表示、固定、展示替えで計画を終了します。"));
       button(room, d.allowed ? t("停止展示", "Hide", "展示を停止") : t("允许展示", "Allow", "展示を許可"),
         () => setSite(h, k, "allow"), d.locked);
       if (d.allowed && d.item) {
@@ -166,7 +218,7 @@ export function mountHousehold(el: HTMLElement, v: State, lang: Language, change
         for (const n of d.saved) button(room, title(n), () => exhibit(h, k, n), !d.allowed || d.locked || d.item === n);
       }
     }
-    const clutter = group(t("整理房间", "Tidy room", "片づけ"), 3);
+    const clutter = group(t("整理房间", "Tidy room", "片づけ"));
     add(clutter, "p", t("只收起未锁定的临时物品。", "Only unpinned daily items are put away.", "固定していない日用品だけをしまいます。"));
     for (const k of traces) if (h.traces[k])
       button(clutter, (h.traces[k] === 2 ? unlock : lock) + " · " + traceNames[k], () => lockTrace(h, k));

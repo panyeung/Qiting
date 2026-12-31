@@ -1,3 +1,4 @@
+import { revisitStory, setRevisit } from "./revisit";
 import type { State } from "./life";
 import { giftStory } from "./household-panel";
 import { type Chronicle, openCalendar, validChronicle } from "./chronicle";
@@ -242,6 +243,20 @@ export function mountChronicle(
     el.append(item("h3", t("回忆", "Memories", "思い出") + " · " + c.memories.length + "/" + c.capacity),
       button(favorites ? t("全部", "All", "すべて") : t("只看收藏", "Favorites", "お気に入り"),
         () => { favorites = !favorites; page = 0; draw(); }));
+    const revisit = item("section");
+    const toggle = button(t("重温旧约", "Revisit favorites", "思い出を再び") +
+      (v.mind.revisit ? t(" · 开", " · On", " · オン") : t(" · 关", " · Off", " · オフ")), () => {
+        setRevisit(v,!v.mind.revisit);
+        save();
+        el.querySelector<HTMLButtonElement>("#revisitToggle")?.focus({preventScroll:true});
+      });
+    toggle.id = "revisitToggle";
+    toggle.setAttribute("aria-pressed",String(!!v.mind.revisit));
+    revisit.append(toggle,item("p",revisitStory(v,lang)),item("p",t(
+      "开启后，收藏过的双人休闲活动会影响以后相约。同一活动至少间隔十个模拟分钟才会获得优先考虑。",
+      "Starred shared hobbies can inspire invitations. A hobby gets a boost only after ten simulated minutes apart.",
+      "一緒に楽しんだお気に入りの遊びを、庭の時間で10分以上たったら次のお誘いの参考にします。")));
+    el.append(revisit);
     if (c.memories.length === c.capacity) el.append(item("p",t(
       "归档已满。只会替换最早的未收藏记录。全部收藏时暂停归档。",
       "Full. Only the oldest unstarred note is replaced. Saving pauses if all have stars.",

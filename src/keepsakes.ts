@@ -52,6 +52,14 @@ export function createKeepsakes() {
   }
   type Shape = (color:number,x:number,y:number,z:number,w:number,h:number,d:number,roll?:number)=>void;
   const frame=studioPrints(root);
+  // Miniature paper print for the left fridge door. Cloning the group
+  // keeps the three paper geometries and their material shared with the wall.
+  const postcard = root.getObjectByName("frame")!.clone();
+  postcard.name = "project-print";
+  postcard.position.set(14.78, 2.61, -12.525);
+  postcard.scale.setScalar(.2);
+  postcard.rotation.z = .075;
+  root.add(postcard);
   const vase=object("vase",13.68,.83,10.2,(b,o)=>{
     o(0x94c1bc,0,.17,0,.29,.39,.27);
     o(ink,0,.32,0,.2,.071,.19);
@@ -116,6 +124,9 @@ export function createKeepsakes() {
   function update(v:State) {
     const h=v.household, visible=displayItems(v);
     for(const key of sites) displays[key](visible[key] ? h!.decor[key].item : 0);
+    postcard.visible = visible.frame && visible.fridge && h?.project?.stage === 2;
+    if (postcard.visible)
+      postcard.children.forEach((sheet, i) => sheet.visible = i + 1 === h.decor.frame.item);
     parcel(h?.plan==="wrapped"?1:0);
     book(h?.traces.book?2:0);
     cup(h?.traces.cup?3:0);

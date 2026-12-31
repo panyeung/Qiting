@@ -93,6 +93,41 @@ console.log(
   "idle gates, shot durations, fixed/automatic styles, non-repetition, zoom anchor, bounds and material restoration passed",
 );
 
+// Each resident has a sightline. A vertical frame at x=.6 misses the
+// midpoint ray yet crosses the right-hand line halfway to the desk.
+const framing = new Occlusion(),
+  group = new T.Group();
+const frame = (x) => {
+  const mesh = new T.Mesh(new T.BoxGeometry(0.22, 2, 0.15), mat);
+  mesh.position.set(x, 1, 3);
+  group.add(mesh);
+  return mesh;
+};
+const left = frame(-0.6),
+  right = frame(0.6),
+  outside = frame(1.8),
+  lamp = frame(-0.92);
+lamp.position.z = 1.4;
+group.updateMatrixWorld(true);
+const focus = new T.Vector3(0, 1, 0);
+const friends = [
+  { position: new T.Vector3(-1.2, 1, 0), clearance: 1.8 },
+  { position: new T.Vector3(1.2, 1, 0), clearance: 0.48 },
+];
+framing.update(camera, focus, [group], 0.12, 1, friends);
+for (const object of [left, right]) {
+  assert(
+    object.material.opacity < 0.5,
+    "a window frame still covers a resident",
+  );
+  assert(!object.material.depthWrite);
+}
+assert.equal(outside.material, mat);
+assert.equal(lamp.material, mat, "the nearby work light should stay visible");
+framing.update(camera, focus, [], 0.01, 3);
+assert([left, right, outside].every((o) => o.material === mat));
+console.log("Two separate actor sightlines and off-axis material isolation OK");
+
 global.window = new EventTarget();
 const surface = Object.assign(new EventTarget(), {
   style: {},

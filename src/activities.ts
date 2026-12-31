@@ -104,8 +104,9 @@ export function activities(items: any[]) {
       -6.4,
       0.72,
       0,
-      22 + sign * 1.13,
-      -7.64,
+      // Approach from the open side, not through the solid backrest.
+      22 + sign * 2.2,
+      -6.4,
       0,
     );
     put(

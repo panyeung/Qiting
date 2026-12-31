@@ -94,7 +94,12 @@ function lamp(p, x, y, z) {
   b(p, x, y + 1, z, 0.68, 0.13, 0.68, tile);
   b(p, x, y + 1.12, z, 0.39, 0.13, 0.39, tile);
 }
-export function furniture(kind, color, flight?: import("./nav").Flight) {
+export function furniture(
+  kind,
+  color,
+  flight?: import("./nav").Flight,
+  placement?: { x: number; z: number; l: number; size: number; a: number },
+) {
   let p = new T.Group();
   if (kind === "盆栽") {
     c(p, 0, 0.3, 0, 0.62, 0.6, 0.62, color);
@@ -118,6 +123,18 @@ export function furniture(kind, color, flight?: import("./nav").Flight) {
     if (kind === "窗")
       for (let i = -0.8; i <= 0.8; i += 0.4)
         b(p, i, 1.1, 0, 0.07, 2.2, 0.19, dark);
+  } else if (
+    kind === "地板" &&
+    placement?.l &&
+    placement.a === 0 &&
+    placement.size === 1 &&
+    placement.z === -2 &&
+    placement.x === 8
+  ) {
+    // The preset walkway ends at the balcony (x=8). Only draw the exposed
+    // part. Keep the original editable item, navigation grid and support.
+    const width = 1;
+    b(p, -1 + width / 2, 0.05, 0, width, 0.1, 2, color);
   } else if (kind === "地板" || kind === "屋顶")
     b(p, 0, kind === "屋顶" ? 2.6 : 0.05, 0, 2, 0.1, 2, color);
   else if (kind === "楼梯" && flight) {
@@ -129,8 +146,10 @@ export function furniture(kind, color, flight?: import("./nav").Flight) {
     for (let i = 0; i < count; i++) {
       const y = (rise * (i + 1)) / count,
         z = 3 - depth * (i + 0.5);
-      b(p, 0, y - 0.065, z, 1.36, 0.13, depth + 0.01, color);
-      b(p, 0, y - 0.025, z + depth * 0.45, 1.37, 0.05, 0.032, oak);
+      // Butt the tread against its contrasting nose instead of layering two tops.
+      const nose = 0.032;
+      b(p, 0, y - 0.065, z - nose / 2, 1.36, 0.13, depth - nose, color);
+      b(p, 0, y - 0.065, z + (depth - nose) / 2, 1.36, 0.13, nose, oak);
       for (const side of [-1, 1]) {
         const x = side * 0.68;
         if (i % 3 === 0) b(p, x, y + 0.43, z, 0.07, 0.92, 0.07, dark);

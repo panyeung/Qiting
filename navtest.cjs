@@ -50,6 +50,17 @@ assert(!test.clear(point(4, -7)));
 assert(plan.clear(point(4, -7)));
 console.log("furniture OK");
 const { Travel } = load("travel");
+// Two residents crossing the covered walk can be closer than the planning
+// margin when the collision handler requests a detour. It must still avoid
+// the other resident, even when the start rounds onto the adjacent grid cell.
+const crossing = [point(16.2, 4), point(17.241382386916214, 4)];
+for (const [i, from] of crossing.entries()) {
+  const other = crossing[1-i];
+  const detour = plan.path(from, point(i ? 15 : 18.6, 4), other);
+  assert(detour?.length);
+  const gap = p => Math.hypot(p.x-other.x,p.z-other.z);
+  assert(detour.every(p=>gap(p)>=1.02), "detour enters the other resident");
+}
 const t = new Travel(start());
 for (let pair of [
   "sofa",

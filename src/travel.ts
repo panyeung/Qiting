@@ -43,7 +43,9 @@ export class Walker {
     if (q) {
       x += (q.target.x - x) * t;
       z += (q.target.z - z) * t;
-      y += (q.y - y) * t + 0.12 * Math.sin(Math.PI * t);
+      // Lift the feet over the studio cushion during the sideways hop.
+      const lift = q.key.startsWith("atelier") ? .39 : .12;
+      y += (q.y - y) * t + lift * Math.sin(Math.PI * t);
     }
     return { x, y, z, l: this.pos.l };
   }
@@ -83,6 +85,13 @@ export class Travel {
         !!v.companion?.picnic && v.companion.picnic.phase !== "waiting";
       this.walkers.push(w);
       let seat = this.options.find((q) => q.key === spawn?.seat);
+      // A seated resident in preview.1 has a standing spot behind the chair.
+      // Resolve only these two old spots, retaining the original seat credit.
+      if (seat?.key.startsWith("atelier") && !a.l &&
+          distance(a, point(seat.target.x, -7.64)) < .46 &&
+          this.plan.clear(seat.dock) && !this.occupied.includes(seat.key)) {
+        a = w.pos = w.goal = seat.dock;
+      }
       if (
         seat &&
         seat.dock.l === a.l &&

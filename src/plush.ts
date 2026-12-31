@@ -1,5 +1,6 @@
 import type { performanceCue } from "./acting";
 import { meshDetail } from "./detail";
+import { stepLength } from "./layout";
 import { FollowThrough } from "./secondary";
 import * as T from "three";
 import { textiles, thinPile, teabowl } from "./fur";
@@ -623,7 +624,7 @@ export function actor(i: number, detail = 1) {
     }
     end.localToWorld(palm.set(0, -0.227, 0));
   }
-  function pose(action, t, strength = 1, live = false) {
+  function pose(action, t, strength = 1, live = false, quiet = 0) {
     hiddenBowl();
     warmth.value = 0;
     smile.position.y = -0.067;
@@ -673,7 +674,7 @@ export function actor(i: number, detail = 1) {
         0.039 * step +
         0.058 * beat * dance +
         (pink ? -1 : 1) * hit * 0.065,
-      0.39 * lift + 0.038 * step * step + 0.048 * dance * abs(beat),
+      0.39 * lift + 0.038 * step * step * (1 - .6 * quiet) + 0.048 * dance * abs(beat),
       0,
     );
     body.scale.y =
@@ -759,6 +760,7 @@ export function actor(i: number, detail = 1) {
           0.18 * dance * cos(4 * u) +
           lead * 0.12 * hit);
       end.rotation.x = -0.088 - 0.15 * wave - 0.13 * lift;
+      leg.position.x = sign * (pink ? 0.16 : 0.207);
       leg.position.y =
         0.224 +
         0.097 * max(0, sign * cos(u)) * walk +
@@ -767,6 +769,20 @@ export function actor(i: number, detail = 1) {
       leg.position.z = 0.17 * pace + lift * 0.076;
       leg.rotation.x = -0.19 * pace - 0.36 * lift;
       leg.rotation.z = sign * (0.109 * dance * beat + 0.19 * lift);
+      if (quiet > 0 && walk) {
+        // One planted half-cycle covers 39 cm. Cancel the walker's motion
+        // during support, then swing through with matching endpoint speeds.
+        const phase = ((q + (sign > 0 ? .75 : .25)) % 1) * 2;
+        const swing = Math.max(0, phase - 1);
+        const forward = stepLength * (.5 - phase + 2 * smooth(swing));
+        const lift = .058 * sin(PI * swing) ** 2;
+        const weight = quiet * walk;
+        leg.position.x -= root.position.x * weight;
+        // contact() already removes 73% of the vertical body motion.
+        leg.position.y += (.224 + lift - .27 * root.position.y - leg.position.y) * weight;
+        leg.position.z += (forward - leg.position.z) * weight;
+        leg.rotation.x *= 1 - weight;
+      }
       if (pink) {
         ears[k].rotation.z =
           sign *
@@ -795,6 +811,7 @@ export function actor(i: number, detail = 1) {
     t: number,
     floorDelta: (x, z) => number,
     walking: boolean,
+    studio = false,
   ) {
     const carrying = mode === "carry" && amount > 0;
     if (carrying && !supplies) {
@@ -859,6 +876,12 @@ export function actor(i: number, detail = 1) {
       if (!w) continue;
       const typing = mode === "type" || mode === "work",
         eat = mode === "eat" || mode === "tea";
+      if (typing && studio) {
+        // Bring the shoulders forward before solving the elbow, so the
+        // rounded paws can tap the near row without extending the arms.
+        arm.position.z += w * .13;
+        arm.position.y -= w * .045;
+      }
       const reach = typing ? 0.535 : eat ? 0.482 : seated ? 0.351 : 0.135;
       const rise = typing
         ? 0.074 * sin(t * 3.5 * PI + k * PI)
@@ -908,8 +931,13 @@ export function actor(i: number, detail = 1) {
       head.rotation.x += w * (0.19 + 0.04 * sin(PI * t));
     if (mode === "soak" || lie) for (let e of eyes) e.scale.y *= 1 - 0.905 * w;
   }
-  function glance(amount: number, sync: number) {
-    if (bowl.scale.x > 0.01) return;
+  function glance(amount: number, sync: number, turnWithBowl = false) {
+    if (bowl.scale.x > 0.01) {
+      // The lip, both hands and bowl share this parent. Turn them together
+      // for a live reply without moving the cup relative to the mouth.
+      if (turnWithBowl) body.rotation.y += amount * .36;
+      return;
+    }
     look(0.019 * amount, 0.003 * amount);
     head.rotation.y += amount * 0.41;
     body.rotation.y += amount * 0.075;

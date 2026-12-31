@@ -20,6 +20,7 @@ export function displayController(
   let misses = 0,
     lost = false,
     stopped = false,
+    collapsed = false,
     verified = false,
     recoveries = 0,
     area = "",
@@ -33,10 +34,11 @@ export function displayController(
   let resumeTimer = 0;
   function watchResume() {
     clearTimeout(resumeTimer);
+    if (document.hidden || !boot.hasViewport()) return;
     resumeTimer = window.setTimeout(() => {
       // A WebView may stop scheduling frames during recovery or eco fallback.
       // Leave the current session intact and offer an explicit lightweight retry.
-      if (!verified && !lost && !stopped && !document.hidden)
+      if (!verified && !lost && !stopped && !document.hidden && boot.hasViewport())
         boot.show(
           "resume-timeout",
           "画面仍在恢复",
@@ -44,9 +46,23 @@ export function displayController(
         );
     }, 12000);
   }
+  function recheck() {
+    if (lost || stopped) return;
+    verified = false;
+    misses = 0;
+    renderer.shadowMap.needsUpdate = true;
+    watchResume();
+  }
   renderer.info.autoReset = false;
   function resize() {
-    if (!boot.hasViewport()) return;
+    if (!boot.hasViewport()) {
+      // Retain the last usable dimensions. An embedded host may stay folded
+      // for longer than the recovery deadline, even with document.hidden false.
+      collapsed = true;
+      verified = false;
+      clearTimeout(resumeTimer);
+      return;
+    }
     canvas.style.width = innerWidth + "px";
     canvas.style.height = innerHeight + "px";
     const ratio = budget.ratio(
@@ -56,12 +72,16 @@ export function displayController(
       area,
       maxSide,
     );
-    if (
+    const changed =
       renderer.getPixelRatio() !== ratio ||
       canvas.width !== Math.floor(innerWidth * ratio) ||
-      canvas.height !== Math.floor(innerHeight * ratio)
-    )
+      canvas.height !== Math.floor(innerHeight * ratio);
+    if (changed)
       renderer.setDrawingBufferSize(innerWidth, innerHeight, ratio);
+    // Reallocating the buffer discards even a preserved still. Two resizes
+    // can restore the same dimensions before the next animation frame.
+    if (collapsed || (verified && changed)) recheck();
+    collapsed = false;
     renderer.setViewport(0, 0, innerWidth, innerHeight);
   }
   let lastTier = -1;
@@ -320,14 +340,7 @@ export function displayController(
       meter.hidden = !meter.hidden;
       stats();
     },
-    recheck() {
-      if (!lost && !stopped) {
-        verified = false;
-        misses = 0;
-        renderer.shadowMap.needsUpdate = true;
-        watchResume();
-      }
-    },
+    recheck,
     isLost: () => lost,
   };
 }

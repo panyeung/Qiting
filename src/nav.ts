@@ -497,7 +497,11 @@ export class Plan {
         let x = p.x + dx / 5,
           z = p.z + dz / 5;
         let q = this.step(p, x, z);
-        if (!q || (avoid && near(q, avoid) && !near(src, avoid))) continue;
+        if (!q) continue;
+        // A walker may start inside the avoidance radius. Let it step
+        // outwards until clear, then keep the rest of the detour clear.
+        if (avoid && near(q, avoid) &&
+            (!near(p, avoid) || hypot(q.x-avoid.x, q.z-avoid.z) <= hypot(p.x-avoid.x, p.z-avoid.z))) continue;
         if (dx && dz && (!this.step(p, p.x, z) || !this.step(p, x, p.z)))
           continue;
         let j = key(x, z, q.l),
