@@ -1,4 +1,7 @@
 import type { State } from "./life";
+import {
+  advanceHomeProject, endHomeProject, validHomeProject, type HomeProject,
+} from "./home-project";
 
 export const resources = ["wood", "flower", "fruit", "tea"] as const;
 export const sites = ["frame", "vase", "fridge", "seasonal"] as const;
@@ -30,6 +33,7 @@ export type Household = {
   plan: Plan;
   declined?: boolean;
   sharedArtAt?: number;
+  project?: HomeProject;
   gift: Gift | null;
   picnics: number;
   decor: Record<Site, Decor>;
@@ -66,6 +70,7 @@ export function validHousehold(value: unknown): boolean {
   const h = value as Household;
   if (!keys(h, ["step","remainder","lastSeason","player","shared","stock","donatedWood","snack",
     "growth","plan","gift","picnics","decor","traces",
+    ...(h?.project === undefined ? [] : ["project"]),
     ...(h?.declined === undefined ? [] : ["declined"]),
     ...(h?.sharedArtAt === undefined ? [] : ["sharedArtAt"])])) return false;
   if (h.sharedArtAt !== undefined && (!Number.isFinite(h.sharedArtAt) ||
@@ -89,6 +94,7 @@ export function validHousehold(value: unknown): boolean {
           new Set(d.saved).size === d.saved.length &&
           d.saved.every(n => n > 0 && count(n, max));
       })) return false;
+  if (h.project !== undefined && !validHomeProject(h)) return false;
   const g = h.gift;
   if (g === null) return ["gathering", "cancelled", "paused"].includes(h.plan);
   return keys(g, ["madeAt","openedAt","usedShared","usedGift","away"]) &&
@@ -179,12 +185,16 @@ export function picnic(v: State) {
 
 export function setSite(h: Household, k: Site, action: "allow" | "lock") {
   const d = h.decor[k];
+  const projectSite = k === "frame" || k === "fridge";
   if (action === "allow") {
     if (d.locked) return false;
+    if (projectSite) endHomeProject(h, "undo");
     d.allowed = !d.allowed;
   } else {
     if (!d.allowed || !d.item) return false;
     d.locked = !d.locked;
+    // A new pin takes priority over restoring the previous print.
+    if (projectSite) endHomeProject(h, "undo");
   }
   return true;
 }
@@ -197,6 +207,7 @@ export function collect(h: Household, k: Site) {
 export function exhibit(h: Household, k: Site, n: number) {
   const d = h.decor[k];
   if (!d.allowed || d.locked || !d.saved.includes(n)) return false;
+  if (k === "frame" || k === "fridge") endHomeProject(h, "undo");
   d.item = n;
   return true;
 }
@@ -247,13 +258,15 @@ function progress(v: State, h: Household, season: number, away: boolean) {
     h.snack++;
   }
   const { frame, vase, fridge, seasonal } = h.decor;
-  if (pochi && replaces(frame) && (!frame.item || h.step % 3 === 0)) {
+  const reserved = !!h.project;
+  if (reserved) advanceHomeProject(h, mochi, pochi);
+  if (!reserved && pochi && replaces(frame) && (!frame.item || h.step % 3 === 0)) {
     rotate(frame);
     h.traces.book ||= 1;
   }
   if (mochi && replaces(vase) && (!vase.item || h.step % 6 === 0) &&
       spend(h, "flower") !== null) rotate(vase);
-  if ((mochi || pochi) && replaces(fridge) && (!fridge.item || h.step % 3 === 0))
+  if (!reserved && (mochi || pochi) && replaces(fridge) && (!fridge.item || h.step % 3 === 0))
     rotate(fridge);
   if ((mochi || pochi) && replaces(seasonal)) seasonal.item = season;
 }
