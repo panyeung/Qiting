@@ -9,7 +9,7 @@ new Function("module", "exports", require("esbuild").buildSync({
   },
   bundle: true, platform: "node", format: "cjs", write: false,
 }).outputFiles[0].text)(m, m.exports);
-const { start, valid, Travel, favorite, simulate, kindOf, studioGlance,
+const { start, valid, Travel, favorite, simulate, kindOf, studioGlance, setRate, share, donate, advanceHousehold,
   invite, requestPicnic, cancelPicnic, household, validCompanion, companionActivity, companionGlance, companionStories, companionSummary } = m.exports;
 
 function garden() {
@@ -328,6 +328,55 @@ test("one picnic requires arrival and five seated seconds, including a mid-visit
   assert.equal(again.v.mind.diary.filter(e=>e.who===2 && e.activity===7).length,1);
   assert.deepEqual(again.v.mind.habits.map(h=>h[7]), [0,0]);
   assert.deepEqual(again.v.companion.accepted, [0,0]);
+});
+
+test("a winter picnic spends the last shared fruit only after the pair sit down at high speed", () => {
+  for (const speed of [30, 60]) {
+    const t = garden(), v = t.v, h = household(v);
+    v.season = 4;
+    v.weather = 0;
+    setRate(v, speed);
+    assert(share(h, "tea", 1));
+    assert(share(h, "fruit", 1));
+    assert(requestPicnic(t));
+    run(t, 1);
+    assert.deepEqual([h.player.tea, h.player.fruit, h.picnics], [1, 1, 0]);
+    until(t, () => h.picnics === 1);
+    assert.deepEqual(t.occupied, ["matcha0", "matcha1"]);
+    assert.deepEqual([h.player.tea, h.player.fruit, h.shared.tea, h.shared.fruit], [0, 0, 0, 0]);
+  }
+});
+
+test("a shared winter basket can still be withdrawn in transit", () => {
+  const t = garden(), v = t.v, h = household(v);
+  v.season = 4;
+  setRate(v, 60);
+  assert(share(h, "tea", 1));
+  assert(share(h, "fruit", 1));
+  assert(requestPicnic(t));
+  run(t, 1);
+  assert.equal(v.companion.picnic.phase, "going");
+  assert(share(h, "fruit", 0));
+  t.tick(0.1);
+  assert.equal(v.companion.picnic.phase, "waiting");
+  assert(cancelPicnic(t));
+  assert.deepEqual([h.player.fruit, h.player.tea, h.shared.fruit, h.picnics], [1, 1, 0, 0]);
+});
+
+test("the last fruit already handed to Pochi lasts through a postponed picnic", () => {
+  const t = garden(), v = t.v, h = household(v);
+  v.season = 4;
+  v.weather = 1;
+  assert(donate(h, "fruit"));
+  advanceHousehold(v, 30, false);
+  assert.equal(h.snack, 1);
+  assert(share(h, "tea", 1));
+  assert(requestPicnic(t));
+  advanceHousehold(v, 120, true);
+  assert.deepEqual([h.snack, h.player.tea, h.picnics], [1, 1, 0]);
+  v.weather = 0;
+  until(t, () => h.picnics === 1);
+  assert.deepEqual([h.snack, h.player.tea], [0, 0]);
 });
 
 test("a picnic waits for rest and sun and checks inventory again on arrival", () => {

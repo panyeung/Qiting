@@ -325,8 +325,10 @@ export class Travel {
   tick(seconds: number, opening = 1) {
     const dt = min(seconds, 0.65), speed = rate(this.v);
     if (!speed || !Number.isFinite(dt) || dt <= 0) return;
-    // Keep each accelerated movement step within the existing 6x envelope.
-    const steps = Math.ceil(dt * speed / (0.65 * 6));
+    // When the two picnic routes converge, coarse steps can leave both
+    // walkers waiting for each other. Check yielding every simulated second.
+    const limit = speed > 6 && this.v.companion?.picnic ? 1 : 0.65 * 6;
+    const steps = Math.ceil(dt * speed / limit);
     for (let i = 0; i < steps; i++) this.advance(dt / steps, speed, opening);
   }
   private advance(dt: number, speed: number, opening: number) {

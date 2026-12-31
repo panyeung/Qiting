@@ -236,12 +236,14 @@ function progress(v: State, h: Household, season: number, away: boolean) {
     }
   }
   if (pochi) craft(h, away);
-  if (h.snack && pochi) {
+  // A postponed picnic may rely on shared fruit or a snack already handed
+  // to Pochi. Leave that last portion in place so sharing stays revocable.
+  const keepFruit = !!v.companion?.picnic || h.stock.tea + h.shared.tea > 0;
+  const canSnack = !keepFruit || h.snack + h.stock.fruit + h.shared.fruit > 1;
+  if (canSnack && h.snack && pochi) {
     h.snack--;
     h.traces.toy ||= 1;
-  } else if (!h.snack && mochi &&
-      // Save the last piece for the picnic basket, even when it is postponed.
-      (h.stock.tea === 0 || h.stock.fruit > 1) && spend(h, "fruit") !== null) {
+  } else if (canSnack && !h.snack && mochi && spend(h, "fruit") !== null) {
     h.snack++;
   }
   const { frame, vase, fridge, seasonal } = h.decor;

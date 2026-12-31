@@ -3306,8 +3306,8 @@ async function init() {
         v.routine.mode !== 2
       ) {
         simulate(v, awaySeconds);
-
         actors();
+        if (panel === 7) refreshHud();
       }
       homecoming.arrive(travel, awaySeconds, canWelcome());
       suspendAway = false;

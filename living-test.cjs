@@ -57,6 +57,8 @@ const assert=require("node:assert/strict");
   assert((await p.locator("#chroniclePanel").innerText()).includes("本机纪念 <i>test</i>"));
   assert(!await p.evaluate(()=>JSON.stringify(MuseBridge.read()).includes("本机纪念")));
   await action("menu",3);
+  await click("#time");
+  await action("season",1);
   await click("#daily");
   await tab(5);
   await p.evaluate(()=>{
@@ -68,6 +70,31 @@ const assert=require("node:assert/strict");
   assert.equal(await p.evaluate(()=>MuseBridge.read().companion.picnic.phase),"waiting");
   await button("#householdPanel","取消约定");
   assert.equal(await p.evaluate(()=>MuseBridge.read().companion.picnic),undefined);
+  // Leave Home open during background recovery. Cancel must stop the
+  // current walkers as well as removing the booking from the saved state.
+  await p.evaluate(()=>{
+    const now=Date.now;
+    try {
+      Object.defineProperty(document,"hidden",{configurable:true,value:true});
+      document.dispatchEvent(new Event("visibilitychange"));
+      Date.now=()=>now()+120000;
+      delete document.hidden;
+      document.dispatchEvent(new Event("visibilitychange"));
+    } finally {
+      Date.now=now;
+      delete document.hidden;
+    }
+  });
+  await button("#householdPanel","预约野餐");
+  await p.evaluate(()=>window.stepGarden());
+  const trip=await p.evaluate(()=>MuseBridge.read());
+  assert.equal(trip.companion.picnic.phase,"going");
+  assert.deepEqual(trip.travel.map(w=>w.seat),["matcha0","matcha1"]);
+  await button("#householdPanel","取消约定");
+  const stopped=await p.evaluate(()=>MuseBridge.read());
+  assert.equal(stopped.companion.picnic,undefined);
+  assert.deepEqual(stopped.travel.map(w=>w.seat),[null,null]);
+  assert.deepEqual(stopped.travel.map(w=>w.remaining),[0,0]);
   await click("#time");
   await button("#info","60 倍");
   assert.equal(await p.evaluate(()=>MuseBridge.read().fastRate),60);

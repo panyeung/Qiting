@@ -36,11 +36,11 @@ export function giftStory(v: State, lang: Language) {
   return parts.join("");
 }
 
-const mounts = new WeakMap<HTMLElement, { state: State; lang: Language; refresh: () => void }>();
+const mounts = new WeakMap<HTMLElement, { state: State; travel: Travel; lang: Language; refresh: () => void }>();
 
 export function mountHousehold(el: HTMLElement, v: State, lang: Language, changed: () => void, travel: Travel) {
   const previous = mounts.get(el);
-  if (previous?.state === v && previous.lang === lang && el.childElementCount) {
+  if (previous?.state === v && previous.travel === travel && previous.lang === lang && el.childElementCount) {
     previous.refresh();
     return;
   }
@@ -174,7 +174,7 @@ export function mountHousehold(el: HTMLElement, v: State, lang: Language, change
     el.replaceChildren(root);
   }
 
-  const current = { state: v, lang, refresh: () => { if (key() !== drawn) draw(); } };
+  const current = { state: v, travel, lang, refresh: () => { if (key() !== drawn) draw(); } };
   mounts.set(el, current);
   draw();
 }
