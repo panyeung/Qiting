@@ -5,7 +5,7 @@ import type { PetProfile } from "./pet-data";
 import type { State } from "./life";
 
 type Position = { x: number; z: number; y?: number };
-type Shrub = Position & { radius: number };
+type LawnObstacle = Position & { radius: number };
 type Action = PetPose | "walk";
 const distance = (a: Position, b: Position) => Math.hypot(a.x - b.x, a.z - b.z);
 const cycle: Action[] = [
@@ -68,7 +68,7 @@ function companion(profile: PetProfile, index: number) {
 }
 type Companion = ReturnType<typeof companion>;
 
-export function createGardenPets(shrubs: Shrub[]) {
+export function createGardenPets(scenery: LawnObstacle[]) {
   const group = new T.Group();
   group.name = "Garden pets";
   let pets: Companion[] = [],
@@ -85,7 +85,7 @@ export function createGardenPets(shrubs: Shrub[]) {
     return (
       plan.clear(spot) &&
       !obstacles.some((b) => inside(spot, b, 0.8)) &&
-      !shrubs.some((b) => distance(q, b) < b.radius + 0.78) &&
+      !scenery.some((b) => distance(q, b) < b.radius + 0.78) &&
       !residents.some((r) => (r.y ?? 0) < 2 && distance(r, q) < 1.24) &&
       !pets.some(
         (other) =>

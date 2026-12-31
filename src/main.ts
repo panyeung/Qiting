@@ -30,7 +30,7 @@ import { Transition, Occlusion } from "./camera/spatial";
 import { Rig, save, read, clamp } from "./camera/rig";
 import { input } from "./camera/input";
 import { covered, wingAt } from "./layout";
-import { pavilionFront, galleryHigh, shrubBounds } from "./estate";
+import { pavilionFront, galleryHigh, lawnObstacles } from "./estate";
 import { createGardenPets } from "./garden-pets";
 import { defaultPets } from "./pet-data";
 import { Soundscape } from "./ambience";
@@ -147,7 +147,7 @@ $("main").append(canvas);
 scene.add(world);
 const keepsakes = createKeepsakes();
 const sketches = [deskSketch(0), deskSketch(1)];
-const yard = createGardenPets(shrubBounds);
+const yard = createGardenPets(lawnObstacles);
 world.add(keepsakes.root, yard.group);
 scene.environment = probe();
 const outdoorLight = atmosphere(scene, garden, roof, cam, innerWidth < 680);
@@ -3026,8 +3026,8 @@ function drawWorld(now: number) {
   }
   folk.forEach((a, i) => (travel.walkers[i].hold = a.gesture >= 0));
   travel.tick(real, openness);
-  yard.tick(real, editing || placing ? 0 : rate(v), travel.walkers.map(w => w.actual), cam, !budget.tier);
   keepsakes.update(v);
+  yard.tick(real, editing || placing ? 0 : rate(v), travel.walkers.map(w => w.actual), cam, !budget.tier);
   travel.walkers.forEach((w, i) => sketches[i](items, w, travel.rhythm.elapsed[i]));
   if (now > nextHud) {
     refreshHud();

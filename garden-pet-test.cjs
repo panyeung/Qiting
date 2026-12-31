@@ -2,6 +2,9 @@ const assert = require("node:assert/strict");
 const out = require("esbuild").buildSync({
   stdin: {
     contents: `export * from "./src/life"; export {Plan} from "./src/nav";
+      import { TextureLoader } from "three";
+      TextureLoader.prototype.loadAsync = () => new Promise(() => {});
+      export const {lawnObstacles} = require("./src/estate");
       export {exportGarden} from "./src/garden-export";
       export {createGardenPets} from "./src/garden-pets";`,
     resolveDir: __dirname,
@@ -9,12 +12,21 @@ const out = require("esbuild").buildSync({
   bundle: true,
   platform: "node",
   write: false,
-  external: ["three"],
+  mainFields: ["module", "main"],
 });
 const mod = { exports: {} };
+// Run the actual seeded estate generator without fetching texture images.
+global.window = { QitingBoot: { safe: true } };
 new Function("module", "require", out.outputFiles[0].text)(mod, require);
-const { start, valid, migrate, exportGarden, Plan, createGardenPets } =
-  mod.exports;
+const {
+  start,
+  valid,
+  migrate,
+  exportGarden,
+  Plan,
+  createGardenPets,
+  lawnObstacles,
+} = mod.exports;
 const v = start();
 assert.equal(v.pets.length, 2);
 assert.deepEqual(
@@ -45,7 +57,14 @@ for (const pets of [
   assert(!valid(migrate({ ...v, pets })), JSON.stringify(pets));
 }
 assert.deepEqual(JSON.parse(exportGarden(v)).pets, v.pets);
-const yard = createGardenPets([]);
+assert.equal(
+  lawnObstacles.filter((b) => b.z === 20.7 && b.radius === 0.06).length,
+  16,
+);
+assert(
+  lawnObstacles.some((b) => Math.hypot(b.x - 8.0054, b.z - 18.8643) < 0.001),
+);
+const yard = createGardenPets(lawnObstacles);
 const plan = new Plan(v.items, false);
 yard.load(v.pets);
 yard.recheck(plan, v.items, []);
@@ -59,6 +78,15 @@ for (let i = 0; i < 1600; i++) {
   seen.add(yard.status()[0]);
   assert(a.position.distanceTo(b.position) >= 1.44);
   for (const o of ids()) {
+    // Reproduced on the original route at 48.0 s and 57.6 s.
+    const { x, z } = o.position;
+    assert(Math.hypot(x - 8.0054, z - 18.8643) > 0.8, "garden rock");
+    assert(Math.hypot(x - 9.14, z - 20.7) > 0.8, "cedar post");
+    assert(
+      lawnObstacles.every(
+        (b) => Math.hypot(x - b.x, z - b.z) >= b.radius + 0.78,
+      ),
+    );
     assert(plan.clear({ x: o.position.x, z: o.position.z, l: 0 }));
     assert(Math.abs(o.position.y - 0.01) < 0.001);
   }

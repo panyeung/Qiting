@@ -298,10 +298,10 @@ tree(-10, 19, 5);
 tree(2, -21, 6.5);
 const shoreline = group(g);
 shoreline.name = "Waterfront planting";
-export const shrubBounds: { x: number; z: number; radius: number }[] = [];
+export const lawnObstacles: { x: number; z: number; radius: number }[] = [];
 function shrub(x, z, w) {
   if (covered(x, z) || wingAt(x, z, 1.4) >= 0) return;
-  shrubBounds.push({ x, z, radius: w * 0.55 });
+  lawnObstacles.push({ x, z, radius: w * 0.55 });
   shape(
     Math.abs(x + 6) < 9 && Math.abs(z - 7) < 6 ? shoreline : g,
     leaf,
@@ -1012,13 +1012,16 @@ for (let i = 0; i < 16; i++) {
   let x = 3 + rand() * 10,
     z = 16 + rand() * 5;
   if (x < 7) continue;
+  const width = 0.52 + rand();
+  // Rotation can expose any axis of this half-unit icosahedron.
+  lawnObstacles.push({ x, z, radius: Math.max(width, 0.92) * 0.5 });
   shape(
     g,
     rock,
     x,
     0.27,
     z,
-    0.52 + rand(),
+    width,
     0.61,
     0.92,
     rough,
@@ -1040,6 +1043,7 @@ for (let j = 0; j < 11; j++)
 for (let j = 0; j < 21; j++) {
   let x = 4.9 + j * 0.53;
   if (j < 5) continue;
+  lawnObstacles.push({ x, z: 20.7, radius: 0.06 });
   C(g, x, 0.41, 20.7, 0.12, 0.82, 0.12, cedar);
 }
 
