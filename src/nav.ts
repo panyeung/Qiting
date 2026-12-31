@@ -221,7 +221,7 @@ const at = (id) =>
     (Math.floor((id % F) / N) - 125) / 5,
     id >= F ? 1 : 0,
   );
-const near = (a, b) => a.l === b.l && hypot(a.x - b.x, a.z - b.z) < 1.06;
+const near = (a, b, radius = 1.06) => a.l === b.l && hypot(a.x - b.x, a.z - b.z) < radius;
 export type Flight = {
   item: any;
   x: number;
@@ -311,6 +311,15 @@ export class Plan {
       if (inside(p, b)) this.blocked[key(p.x, p.z, b.l)] = 1;
     });
   }
+  // Share immutable stairs and decks, but keep caller-specific exclusions local.
+  restricted(bounds: Rect[]): Plan {
+    const copy: Plan = Object.assign(Object.create(Plan.prototype), this, {
+      blocked: this.blocked.slice(),
+      blocks: this.blocks.concat(bounds),
+    });
+    for (const b of bounds) copy.block(b);
+    return copy;
+  }
   onDeck(x: number, z: number) {
     return abs(x) < 29 && abs(z) < 24 && this.decks[key(x, z, 0)] === 1;
   }
@@ -398,7 +407,7 @@ export class Plan {
   clear(p: Spot) {
     return abs(p.x) < 30 && abs(p.z) < 25 && !this.blocked[key(p.x, p.z, p.l)];
   }
-  closest(p: Spot, r = 1.5, avoid?: Spot) {
+  closest(p: Spot, r = 1.5, avoid?: Spot, radius = 1.06) {
     let best = null,
       dist = Infinity;
     for (let x = round((p.x - r) * 5); x <= round((p.x + r) * 5); x++)
@@ -409,7 +418,7 @@ export class Plan {
           d <= r &&
           d < dist &&
           this.clear(q) &&
-          (!avoid || !near(q, avoid))
+          (!avoid || !near(q, avoid, radius))
         ) {
           dist = d;
           best = q;
@@ -438,9 +447,9 @@ export class Plan {
       return null;
     return q;
   }
-  path(start: Spot, end: Spot, avoid?: Spot): Spot[] | null {
+  path(start: Spot, end: Spot, avoid?: Spot, radius = 1.06): Spot[] | null {
     const src = this.closest(start, 0.34),
-      goal = this.closest(end, 0.24, avoid);
+      goal = this.closest(end, 0.24, avoid, radius);
     if (!src || !goal) return null;
     const begin = key(src.x, src.z, src.l),
       finish = key(goal.x, goal.z, goal.l);
@@ -500,8 +509,8 @@ export class Plan {
         if (!q) continue;
         // A walker may start inside the avoidance radius. Let it step
         // outwards until clear, then keep the rest of the detour clear.
-        if (avoid && near(q, avoid) &&
-            (!near(p, avoid) || hypot(q.x-avoid.x, q.z-avoid.z) <= hypot(p.x-avoid.x, p.z-avoid.z))) continue;
+        if (avoid && near(q, avoid, radius) &&
+            (!near(p, avoid, radius) || hypot(q.x-avoid.x, q.z-avoid.z) <= hypot(p.x-avoid.x, p.z-avoid.z))) continue;
         if (dx && dz && (!this.step(p, p.x, z) || !this.step(p, x, p.z)))
           continue;
         let j = key(x, z, q.l),

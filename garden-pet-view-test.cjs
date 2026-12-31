@@ -29,12 +29,14 @@ const assert = require("node:assert/strict");
     await page.addInitScript(() => {
       Object.defineProperty(window, "indexedDB", { value: undefined });
       // Draw the actual garden on demand, independent of host GPU speed.
-      let pending = [];
+      let pending = [],
+        now;
       window.requestAnimationFrame = (f) => pending.push(f);
       window.frame = () => {
         const batch = pending;
         pending = [];
-        for (const f of batch) f(performance.now());
+        now = (now ?? performance.now()) + 650;
+        for (const f of batch) f(now);
       };
     });
     await page.goto(
@@ -105,6 +107,74 @@ const assert = require("node:assert/strict");
     await page.touchscreen.tap(195, 420);
     await page.waitForTimeout(550);
     assert.equal((await status())[1], "pet");
+    await act("menu", 1);
+    await act("petOrder", 1); // Mikan follows Mochi
+    await act("petOrder", 7); // Kuri rests
+    const selected = () =>
+      page
+        .locator("[data-a=petOrder].on")
+        .evaluateAll((buttons) => buttons.map((b) => Number(b.dataset.i)));
+    assert.deepEqual(await selected(), [1, 7]);
+    await page.evaluate(() => {
+      frame();
+      frame();
+      frame();
+      frame();
+    });
+    assert.deepEqual(await status(), ready);
+    const fits = await page
+      .locator("#info")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
+    assert(fits, "no horizontal overflow at phone width");
+    await page
+      .locator("#petStatus")
+      .evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await page.screenshot({ path: "artifacts/pet-garden/orders.png" });
+    await act("menu", 4);
+    await act("speed", 3);
+    await page.evaluate(() => {
+      frame();
+      frame();
+    });
+    assert.equal((await status())[1], "sleep");
+    await act("menu", 1);
+    await act("petOrder", 0);
+    await act("petOrder", 4);
+    assert.deepEqual(await selected(), [0, 4]);
+    await act("menu", 4);
+    await act("weather", 1);
+    await act("speed", 6);
+    await page.evaluate(() => {
+      frame();
+      frame();
+      frame();
+      frame();
+    });
+    await act("speed", 1);
+    await page.evaluate(() => {
+      for (let i = 0; i < 8; i++) frame();
+    });
+    await act("speed", 0);
+    await page.setViewportSize({ width: 840, height: 576 });
+    await page.evaluate(() => {
+      frame();
+      frame();
+    });
+    await shot(-1, "shelter");
+    await shot(0, "mikan-rain");
+    await shot(1, "kuri-rain");
+    await act("menu", 1);
+    console.log(
+      "Weather",
+      await page.evaluate(() => [
+        MuseBridge.read().weather,
+        document.querySelector("#petStatus").textContent,
+      ]),
+    );
+    assert.deepEqual(await status(), ["down", "down"]);
+    console.log(
+      "Portrait orders, pause, rest, release and shared rain shelter OK",
+    );
     assert.deepEqual(errors, []);
     console.log("Both pet taps, drag, two contacts, portrait and desktop OK");
   } finally {

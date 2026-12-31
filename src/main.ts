@@ -42,6 +42,7 @@ import { Rig, save, read, clamp } from "./camera/rig";
 import { input } from "./camera/input";
 import { covered, wingAt } from "./layout";
 import { pavilionFront, galleryHigh, lawnObstacles } from "./estate";
+import { orders } from "./pet-life";
 import { createGardenPets } from "./garden-pets";
 import { defaultPets } from "./pet-data";
 import { Soundscape } from "./ambience";
@@ -1176,7 +1177,17 @@ function petStatusLine() {
     pet: t("撒娇", "Cuddling", "甘え中"),
     waiting: t("等待空位", "Waiting for space", "空き待ち"),
   };
-  const text = yard.status().map((state, i) => v.pets[i].name + " · " + labels[state]).join("　");
+  const text = yard.status().map((state, i) => {
+    const pet = yard.info(i);
+    const task = pet.waiting ? t("等路通", "Waiting for a path", "通行待ち")
+      : pet.purpose === "shelter" ? t("避雨雪", "Sheltering", "雨宿り")
+      : pet.purpose === "yield" ? t("让路", "Giving way", "道を譲る")
+      : pet.purpose === "explore" ? t("探索", "Exploring", "探検")
+      : pet.purpose === "visit" ? t("找家人", "Visiting", "家族を探す")
+      : pet.purpose === "meal" ? t("加餐", "Snack", "おやつ") : "";
+    return [v.pets[i].name, task, labels[state], t("精力 ", "Energy ", "元気 ") + pet.energy].filter(Boolean).join(" · ");
+  }).join("\n");
+  line.style.whiteSpace = "pre-line";
   if (line.textContent !== text) line.textContent = text;
 }
 function statusLine() {
@@ -1273,23 +1284,36 @@ function petMenu() {
   return '<hr><h2>' + t("庭院宠物", "Garden pets", "庭のペット") + '</h2>' +
     '<p id="petStatus"></p>' +
     btn(t("看看它们", "Find pets", "みんなを見る"), "petView", -1) +
-    v.pets.map((p, i) => btn(esc(p.name), "petView", i)).join("") +
+    v.pets.map((p, i) => {
+      const current = yard.info(i).order;
+      const labels = [t("自由活动", "Roam", "自由"), t("跟随 ", "Follow ", "追う ") + names[0],
+        t("跟随 ", "Follow ", "追う ") + names[1], t("休息", "Rest", "休む")];
+      return "<div>" + btn(esc(p.name), "petView", i) + "<br>" +
+        orders.map((key, j) => btn(labels[j], "petOrder", i * orders.length + j, current === key)).join("") + "</div>";
+    }).join("") +
     '<p>' + t("轻点猫狗摸摸它们，拖动可以调整镜头。", "Tap a pet to stroke it. Drag to move the camera.", "タップでなでる、ドラッグでカメラを移動。") + '</p>';
 }
 function findPets(index: number) {
-  const targets = yard.group.children.filter((o,i) => o.visible && (index < 0 || i === index));
+  const targets = yard.targets(index);
   const t = local(language);
   if (!targets.length) return toast(t("草坪暂时没有安全落点", "No safe spot on the lawn yet", "芝生に安全な場所がありません"));
   yard.look(index);
   const box = new T.Box3().setFromPoints(targets.map(o => o.position));
   const center = box.getCenter(V());
-  const span = box.getSize(V()).length();
+  const size = box.getSize(V());
+  const span = size.length();
+  const wide = span > 3.6;
   home();
-  levels(0);
+  // The midpoint can be outdoors even when both pets are under roofs.
+  const indoors = targets.some(({position: p}) => wingAt(p.x, p.z) >= 0 || covered(p.x, p.z) || p.z < 0);
+  levels(box.max.y > 3.2 ? 2 : indoors ? 1 : 0);
   blend.seconds = 0;
   control.target.copy(center).y += .53;
-  const distance = Math.max(4.2, (span + 1.7) / (.42 * cam.aspect), span + 3);
-  cam.position.copy(control.target).addScaledVector(V(-.08,.25,1).normalize(),distance);
+  const distance = wide
+    ? Math.max((size.x + 2.1) / (.38 * cam.aspect), (size.z + size.y + 2.2) / .38) + span * .18
+    : Math.max(4.2, (span + 1.7) / (.42 * cam.aspect), span + 3);
+  const direction = wide ? V(0, 2.6, -1) : V(-.08, indoors ? .76 : .25, covered(center.x, center.z) ? -1 : 1);
+  cam.position.copy(control.target).addScaledVector(direction.normalize(), distance);
   control.update();
   rig.sync();
   show(-1);
@@ -1338,6 +1362,17 @@ document.addEventListener("click", async (e) => {
   }
   if (el.id === "time") return show(4);
   switch (a) {
+    case "petOrder": {
+      const index = Math.floor(i / orders.length);
+      const order = orders[i % orders.length];
+      if (!v.pets?.[index] || !order) return;
+      yard.order(index, order);
+      const section = $("#info");
+      const top = section.scrollTop;
+      show(1);
+      section.scrollTop = top;
+      return;
+    }
     case "petView":
       return findPets(i);
     case "life":
@@ -1656,6 +1691,7 @@ document.addEventListener("click", async (e) => {
       v.lamps[i] = (v.lamps[i] + 1) % 3;
       break;
     case "door":
+      if (i === 2 && yard.doorNear(2)) return toast(local(language)("宠物在门口，请稍后关门", "A pet is in the doorway", "ペットが通っています"));
       if (
         i === 2 &&
         [
@@ -3164,7 +3200,10 @@ function drawWorld(now: number) {
     lanterns(v, held || !v.speed || v.routine.mode === 2 ? 0 : dt);
   }
   keepsakes.update(v);
-  yard.tick(real, editing || placing ? 0 : rate(v), travel.walkers.map(w => w.actual), cam, !budget.tier);
+  yard.tick(real, editing || placing ? 0 : rate(v), travel.walkers.map(w => w.actual), cam, !budget.tier, {
+    hour: hourOf(v), weather: v.weather, opening: openness,
+    approaches: travel.walkers.map(w => w.route.slice(0, 12)),
+  });
   travel.walkers.forEach((w, i) => sketches[i](items, w, travel.rhythm.elapsed[i]));
   if (now > nextHud) {
     refreshHud();
@@ -3198,7 +3237,7 @@ function drawWorld(now: number) {
     dt,
     folk,
     cam.position.length(),
-    v.door,
+    v.door === 0 && yard.doorNear(2.6) ? 1 : v.door,
     view === 2 ? eye : null,
     travel.walkers,
     v.weather,
@@ -3306,6 +3345,7 @@ function drawWorld(now: number) {
     (!view && floor === 1 && cam.position.distanceTo(control.target) < 16)
   );
   for (let a of folk) a.p.visible = !(floor === 1 && a.p.position.y > 3.2);
+  yard.showFloor(floor);
   pavilionFront.visible = galleryHigh.visible =
     view === 2 || (floor === 0 && view !== 1);
   for (const a of folk) {
