@@ -376,24 +376,50 @@ run(65, day, () => pair.showFloor(1));
 assert(near(0, people[0]) && pair.targets(0)[0].visible);
 assert(!pair.targets(1)[0].visible);
 
-const crossing = [new PetLife(0, true), new PetLife(1, false)];
-crossing[0].reset(point(4, -7));
-crossing[1].reset(point(4, -11, 1));
-crossing[0].command("mochi");
-crossing[1].command("pochi");
-const opposite = [walker(3.8, -11, 1), walker(3.8, -7)];
-for (let n = 0; n < 800; n++) {
-  for (let i = 0; i < 2; i++)
-    crossing[i].step(paths, 0.1, opposite, [crossing[1 - i].pos], day);
-  assert(crossing.filter(({ pos: p }) => !p.l && stairs(p.x, p.z)).length <= 1);
+function passStairs(starts, opposite) {
+  const crossing = [new PetLife(0, true), new PetLife(1, false)];
+  crossing[0].reset(starts[0]);
+  crossing[1].reset(starts[1]);
+  crossing[0].command("mochi");
+  crossing[1].command("pochi");
+  for (let n = 0; n < 800; n++) {
+    for (let i = 0; i < 2; i++)
+      crossing[i].step(paths, 0.1, opposite, [crossing[1 - i].pos], day);
+    assert(
+      crossing.filter(({ pos: p }) => !p.l && stairs(p.x, p.z)).length <= 1,
+    );
+  }
+  for (const [i, pet] of crossing.entries()) {
+    assert.equal(pet.pos.l, opposite[i].l);
+    assert(
+      !pet.waiting &&
+        Math.hypot(pet.pos.x - opposite[i].x, pet.pos.z - opposite[i].z) < 2.6,
+    );
+  }
 }
-for (const [i, pet] of crossing.entries()) {
-  assert.equal(pet.pos.l, opposite[i].l);
-  assert(
-    !pet.waiting &&
-      Math.hypot(pet.pos.x - opposite[i].x, pet.pos.z - opposite[i].z) < 2.6,
-  );
-}
+const lower = point(4, -7),
+  upper = point(4, -11, 1);
+passStairs([lower, upper], [walker(3.8, -11, 1), walker(3.8, -7)]);
+// Include simultaneous starts at the two ends, entry mid-flight, both
+// turns on the upper landing and both possible simulation orders.
+for (const a of [
+  lower,
+  point(5.6, -5.6),
+  point(6, -6),
+  point(6, -7.4),
+  point(6, -9.6),
+])
+  for (const b of [
+    upper,
+    point(5.6, -13, 1),
+    point(6, -12.6, 1),
+    point(7.6, -12.6, 1),
+  ])
+    for (const dst of [upper, point(11, -9.2, 1)]) {
+      passStairs([a, b], [dst, lower]);
+      passStairs([b, a], [lower, dst]);
+    }
+console.log("81 opposing stair encounters cleared both exits");
 people[0] = walker(22, -3.2);
 reset();
 pair.order(0, "mochi");

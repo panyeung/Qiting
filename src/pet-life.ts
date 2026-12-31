@@ -26,6 +26,7 @@ type Purpose =
   | "yield"
   | "meal"
   | "visit";
+type PetPosition = Spot & { exitX?: number };
 type Action = PetPose | "walk";
 const stops = [
   point(12, 6.8),
@@ -55,7 +56,7 @@ const cycle: Action[] = [
 // All clocks and route references are scoped to one visit. Neither a resident
 // nor a save slot is modified by a pet decision.
 export class PetLife {
-  pos = point(0, 0);
+  pos: PetPosition = point(0, 0);
   yaw = 0;
   action: Action = "stand";
   order: Order = "free";
@@ -91,6 +92,8 @@ export class PetLife {
     this.remaining = 9 + this.index * 2;
   }
   clear() {
+    if (this.pos.exitX !== undefined)
+      this.pos = point(this.pos.x, this.pos.z, this.pos.l);
     this.route = [];
     this.goal = null;
     this.followed = null;
@@ -128,7 +131,7 @@ export class PetLife {
   private giveWay(
     plan: Plan,
     people: Position[],
-    others: Spot[],
+    others: PetPosition[],
     env: Climate,
   ) {
     if (this.avoidUntil > 0 || (this.purpose === "yield" && this.route.length))
@@ -179,39 +182,43 @@ export class PetLife {
   }
   // The first pet on the staircase owns the whole flight, including
   // both exits. Leave the centre clear until it has passed the landing.
-  private clearExit(plan: Plan, others: Spot[]) {
+  private clearExit(plan: Plan, others: PetPosition[], people: Position[]) {
     const here = this.pos;
-    if (narrow(plan, here)) return false;
-    const crossing = others.find(onFlight);
-    if (!crossing) return false;
+    if (narrow(plan, here) || here.exitX !== undefined) return false;
+    const crossing = others.find((o) => o.exitX !== undefined);
+    if (!crossing || (this.purpose === "yield" && this.route.length))
+      return false;
+    // Already walking away from the stairway, no need to turn back.
     if (this.route.length && !this.route.slice(0, 16).some(onFlight))
       return false;
-    if (this.purpose === "yield" && this.route.length) return false;
-    if (
-      byExit(here) ||
-      (this.route.slice(0, 3).some(byExit) && Math.abs(here.x - 6) < 1.9)
-    ) {
-      // Make room on the side opposite the occupied stair lane.
-      const right = crossing.x < 6;
-      const pocket = here.l
-        ? point(right ? 7.8 : 3.6, -13, 1)
-        : point(right ? 8.6 : 3.6, -6.2);
-      if (distance(here, pocket) < 0.25) {
-        this.action = "stand";
-        this.waiting = true;
-        return true;
+    const approaching = this.route.slice(0, 3).some(byExit);
+    if (byExit(here) || approaching) {
+      // The other pet can start in the centre of the flight. Its intended
+      // exit, rather than its current x coordinate, determines the free side.
+      const right = crossing.exitX <= 6;
+      const pockets = here.l
+        ? [point(3.6, -12.6, 1), point(7.8, -13, 1)]
+        : [point(2.4, -6.2), point(8.6, -6.2)];
+      if (right) pockets.reverse();
+      for (const q of pockets) {
+        if (
+          !plan.clear(q) ||
+          people.some((p) => fromResident(p).l === q.l && distance(q, p) < 1.3)
+        )
+          continue;
+        if (distance(here, q) < 0.25) break;
+        const near = people
+          .map(fromResident)
+          .find((r) => r.l === q.l && distance(r, q) < 3);
+        this.travel(plan, q, "yield", near, 1.25);
+        if (this.route.length) return false;
       }
-      this.travel(plan, pocket, "yield");
-      return false;
-    }
-    if (this.route.slice(0, 3).some(byExit)) {
-      this.action = "stand";
-      this.waiting = true;
-      return true;
-    }
-    return false;
+    } else return false;
+    this.action = "stand";
+    this.waiting = true;
+    return true;
   }
-  private follow(plan: Plan, target: Spot, others: Spot[]) {
+  private follow(plan: Plan, target: Spot, others: PetPosition[]) {
     this.followed = target;
     // Approach from different sides. A dock in the doorway would block
     // a second follower and a seated target can be inside furniture.
@@ -238,7 +245,7 @@ export class PetLife {
     }
     this.travel(plan, target, "follow");
   }
-  private choose(plan: Plan, people: Position[], others: Spot[]) {
+  private choose(plan: Plan, people: Position[], others: PetPosition[]) {
     const here = this.pos;
     const safeStop =
       !narrow(plan, here) &&
@@ -403,7 +410,7 @@ export class PetLife {
     plan: Plan,
     dt: number,
     people: Position[],
-    others: Spot[],
+    others: PetPosition[],
     env: Climate,
   ) {
     const next = this.route[0];
@@ -411,6 +418,12 @@ export class PetLife {
     const here = this.pos;
     const dx = next.x - here.x,
       dz = next.z - here.z;
+    const exitX = () =>
+      this.route.find((p) => !onFlight(p) && Math.abs(p.x - 6) > 1.35)?.x ??
+      here.exitX ??
+      this.goal?.x ??
+      here.x;
+    if (onFlight(here)) this.pos = { ...here, exitX: exitX() };
     const gap = Math.atan2(dx, dz) - this.yaw;
     const turn = Math.atan2(Math.sin(gap), Math.cos(gap));
     this.yaw += Math.max(-5 * dt, Math.min(5 * dt, turn));
@@ -475,7 +488,12 @@ export class PetLife {
     }
     this.blockedFor = 0;
     this.waiting = false;
-    this.pos = q;
+    // Advertise the first turn after the flight until the landing is
+    // clear. Only this pet owns q, never annotate a shared route or grid.
+    const leaving =
+      this.pos.exitX !== undefined &&
+      (byExit(q) || Math.hypot(q.x - 6, q.z + 12.4) < 1.85);
+    this.pos = onFlight(q) || leaving ? { ...q, exitX: exitX() } : q;
     if (fraction === 1) this.route.shift();
     if (!this.route.length) {
       if (this.purpose === "meal") this.food = 100;
@@ -495,7 +513,7 @@ export class PetLife {
     plan: Plan,
     dt: number,
     people: Position[],
-    others: Spot[],
+    others: PetPosition[],
     env: Climate = daylight,
   ) {
     this.remaining -= dt;
@@ -522,7 +540,7 @@ export class PetLife {
     this.curiosity += dt * (this.kitten ? 1 : 0.86);
     this.giveWay(plan, people, others, env);
     if (this.awakeFor > 0 && this.purpose !== "yield") return;
-    if (this.clearExit(plan, others)) return;
+    if (this.clearExit(plan, others, people)) return;
     this.choose(plan, people, others);
     this.advance(plan, dt, people, others, env);
     if (this.purpose === "shelter" && this.action === "down") {
