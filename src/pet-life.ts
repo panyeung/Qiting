@@ -37,6 +37,9 @@ const stops = [
   point(-10, -1.2),
   point(13.8, -3.6, 1),
 ];
+const onFlight = (p: Spot) => !p.l && stairs(p.x, p.z);
+const byExit = (p: Spot) =>
+  Math.hypot(p.x - 6, p.z + (p.l ? 12.4 : 6.1)) < (p.l ? 1.85 : 1.35);
 const daylight = { hour: 13, weather: 0, opening: 1 };
 const cycle: Action[] = [
   "stand",
@@ -105,9 +108,15 @@ export class PetLife {
   pause(duration: number) {
     this.awakeFor = duration;
   }
-  private travel(plan: Plan, to: Spot, why: Purpose, avoid?: Spot) {
-    const goal = plan.closest(to, 1.7, avoid, 1.58);
-    const path = goal && plan.path(this.pos, goal, avoid, 1.58);
+  private travel(
+    plan: Plan,
+    to: Spot,
+    why: Purpose,
+    avoid?: Spot,
+    radius = 1.58,
+  ) {
+    const goal = plan.closest(to, 1.7, avoid, radius);
+    const path = goal && plan.path(this.pos, goal, avoid, radius);
     this.goal = goal;
     this.purpose = why;
     this.route = path ?? [];
@@ -168,9 +177,74 @@ export class PetLife {
       this.clear();
     }
   }
+  // The first pet on the staircase owns the whole flight, including
+  // both exits. Leave the centre clear until it has passed the landing.
+  private clearExit(plan: Plan, others: Spot[]) {
+    const here = this.pos;
+    if (narrow(plan, here)) return false;
+    const crossing = others.find(onFlight);
+    if (!crossing) return false;
+    if (this.route.length && !this.route.slice(0, 16).some(onFlight))
+      return false;
+    if (this.purpose === "yield" && this.route.length) return false;
+    if (
+      byExit(here) ||
+      (this.route.slice(0, 3).some(byExit) && Math.abs(here.x - 6) < 1.9)
+    ) {
+      // Make room on the side opposite the occupied stair lane.
+      const right = crossing.x < 6;
+      const pocket = here.l
+        ? point(right ? 7.8 : 3.6, -13, 1)
+        : point(right ? 8.6 : 3.6, -6.2);
+      if (distance(here, pocket) < 0.25) {
+        this.action = "stand";
+        this.waiting = true;
+        return true;
+      }
+      this.travel(plan, pocket, "yield");
+      return false;
+    }
+    if (this.route.slice(0, 3).some(byExit)) {
+      this.action = "stand";
+      this.waiting = true;
+      return true;
+    }
+    return false;
+  }
+  private follow(plan: Plan, target: Spot, others: Spot[]) {
+    this.followed = target;
+    // Approach from different sides. A dock in the doorway would block
+    // a second follower and a seated target can be inside furniture.
+    for (let i = 0; i < 16; i++) {
+      const a =
+        ((this.index % 2 ? 1 : -1) * Math.PI) / 2 +
+        ((i % 2 ? -1 : 1) * Math.ceil(i / 2) * Math.PI) / 8;
+      const q = point(
+        Math.round((target.x + 1.62 * Math.sin(a)) * 5) / 5,
+        Math.round((target.z + 1.62 * Math.cos(a)) * 5) / 5,
+        target.l,
+      );
+      if (
+        entry(q) ||
+        byExit(q) ||
+        narrow(plan, q) ||
+        !plan.clear(q) ||
+        others.some((o) => o.l === q.l && distance(o, q) < 1.55)
+      )
+        continue;
+      this.travel(plan, q, "follow", target, 1.26);
+      if (!this.waiting) return;
+      break;
+    }
+    this.travel(plan, target, "follow");
+  }
   private choose(plan: Plan, people: Position[], others: Spot[]) {
     const here = this.pos;
-    const safeStop = !narrow(plan, here) && !entry(here) && !plan.landing(here);
+    const safeStop =
+      !narrow(plan, here) &&
+      !entry(here) &&
+      !plan.landing(here) &&
+      !byExit(here);
     const target =
       this.order === "mochi"
         ? people[0]
@@ -193,8 +267,7 @@ export class PetLife {
       ) {
         // The resident may be seated inside furniture. Track their position,
         // not the offset dock: otherwise each refresh cancels a valid detour.
-        this.followed = end;
-        this.travel(plan, end, "follow");
+        this.follow(plan, end, others);
       }
       if (
         safeStop &&
@@ -203,12 +276,14 @@ export class PetLife {
         this.purpose === "follow" &&
         (!this.waiting || this.route.length > 0) &&
         here.l === end.l &&
-        distance(here, end) < 1.5
+        (this.route.length === 0 || distance(here, end) < 1.5) &&
+        distance(here, this.goal) < 0.5
       ) {
         this.route = [];
         this.waiting = false;
         this.action = "sit";
-        this.yaw = Math.atan2(end.x - here.x, end.z - here.z);
+        const turn = Math.atan2(end.x - here.x, end.z - here.z) - this.yaw;
+        this.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * 0.25;
       }
       return;
     }
@@ -258,8 +333,8 @@ export class PetLife {
       const exit = entry(here)
         ? point(4, -3.7)
         : here.l
-          ? point(4, -12.8, 1)
-          : point(4.4, -5.8);
+          ? point(3.6, -12.6, 1)
+          : point(4.4, -6.2);
       this.travel(plan, exit, "yield");
       return;
     }
@@ -447,6 +522,7 @@ export class PetLife {
     this.curiosity += dt * (this.kitten ? 1 : 0.86);
     this.giveWay(plan, people, others, env);
     if (this.awakeFor > 0 && this.purpose !== "yield") return;
+    if (this.clearExit(plan, others)) return;
     this.choose(plan, people, others);
     this.advance(plan, dt, people, others, env);
     if (this.purpose === "shelter" && this.action === "down") {

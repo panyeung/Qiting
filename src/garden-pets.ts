@@ -51,6 +51,7 @@ function companion(profile: PetProfile, index: number) {
     kitten,
     pads,
     life: new PetLife(index, kitten),
+    placed: false,
     reaction: 0,
     retry: 0,
   };
@@ -79,14 +80,14 @@ export function createGardenPets(scenery: Obstacle[]) {
       !pets.some(
         (other) =>
           other !== p &&
-          other.rig.root.visible &&
+          other.placed &&
           distance(other.rig.root.position, q) < 1.48,
       )
     );
   }
   function place(p: Companion, residents: Position[]) {
     const o = p.rig.root;
-    o.visible = false;
+    p.placed = o.visible = false;
     const q = starts.find((s) => safe(p, s, residents));
     p.retry = 1;
 
@@ -95,7 +96,7 @@ export function createGardenPets(scenery: Obstacle[]) {
     p.life.reset(point(q.x, q.z));
     o.position.set(q.x, surface(plan, p.life.pos), q.z);
     o.rotation.y = p.index % 2 ? -0.14 : 0.14;
-    o.visible = true;
+    p.placed = o.visible = true;
     p.rig.update(0);
   }
   function recheck(layout: Plan, items: State["items"], residents: Position[]) {
@@ -117,7 +118,7 @@ export function createGardenPets(scenery: Obstacle[]) {
       const { pos } = p.life;
       p.life.clear();
       if (
-        !p.rig.root.visible ||
+        !p.placed ||
         !plan.clear(pos) ||
         (!pos.l &&
           obstacles.some((b) => inside(pos, b, 0.6) && !plan.flightAt(pos)))
@@ -134,7 +135,7 @@ export function createGardenPets(scenery: Obstacle[]) {
   function doorNear(radius: number) {
     return pets.some(
       (p) =>
-        p.rig.root.visible &&
+        p.placed &&
         !p.life.pos.l &&
         distance(p.life.pos, { x: 4, z: -5 }) < radius,
     );
@@ -150,14 +151,14 @@ export function createGardenPets(scenery: Obstacle[]) {
     const elapsed = Math.min(0.65, real) * speed;
     for (const p of pets) {
       const o = p.rig.root;
-      if (!o.visible) {
+      if (!p.placed) {
         p.retry -= elapsed;
         if (p.retry <= 0) place(p, residents);
-        if (!o.visible) continue;
+        if (!p.placed) continue;
       }
       const life = p.life;
       const others = pets
-        .filter((q) => q !== p && q.rig.root.visible)
+        .filter((q) => q !== p && q.placed)
         .map((q) => q.life.pos);
       // Prefer a small step aside on the same surface. Only a layout
       // invalidation or a completely sealed space may need the lawn fallback.
@@ -204,7 +205,7 @@ export function createGardenPets(scenery: Obstacle[]) {
           life.pos = escape;
         } else place(p, residents);
       }
-      if (!o.visible) continue;
+      if (!p.placed) continue;
       const pixels = camera
         ? (innerHeight * (p.kitten ? 0.86 : 1.12)) /
           (2 *
@@ -235,6 +236,19 @@ export function createGardenPets(scenery: Obstacle[]) {
       p.pads.forEach((pad, i) => (pad.visible = p.rig.legs[i].swing === 1));
     }
   }
+  // A cutaway affects drawing and picking only. Keep upstairs pets active
+  // so they can walk back downstairs or be found by name.
+  function showFloor(floor: number) {
+    for (const p of pets) {
+      const o = p.rig.root;
+      o.visible = p.placed && !(floor === 1 && o.position.y > 3.2);
+    }
+  }
+  function targets(index: number) {
+    return pets
+      .filter((p) => p.placed && (index < 0 || p.index === index))
+      .map((p) => p.rig.root);
+  }
   function look(index: number) {
     for (const p of pets) {
       if (index >= 0 && index !== p.index) continue;
@@ -250,7 +264,7 @@ export function createGardenPets(scenery: Obstacle[]) {
   }
   function status() {
     return pets.map((p) =>
-      !p.rig.root.visible ? "waiting" : p.reaction > 0 ? "pet" : p.life.action,
+      !p.placed ? "waiting" : p.reaction > 0 ? "pet" : p.life.action,
     );
   }
   function pick(ray: T.Raycaster, world: T.Object3D) {
@@ -274,6 +288,8 @@ export function createGardenPets(scenery: Obstacle[]) {
   }
   return {
     group,
+    showFloor,
+    targets,
     load,
     recheck,
     tick,

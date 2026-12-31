@@ -335,3 +335,79 @@ for (let i = 0; i < 2; i++) {
 console.log(
   "Following both seated residents without displacing reservations OK",
 );
+
+// A second pet must be able to leave the flight even when the first
+// follower's resident is stationary beside the upper landing.
+people[0] = walker(4, -11, 1);
+people[1] = walker(11, -9.2, 1);
+reset();
+pair.order(0, "mochi");
+pair.order(1, "pochi");
+run(80);
+for (let i = 0; i < 2; i++) {
+  assert(
+    near(i, people[i]) && !pair.info(i).waiting,
+    "both followers clear the upper landing",
+  );
+  assert.equal(pair.info(i).level, 1);
+}
+pair.showFloor(1);
+assert.equal(pair.targets(-1).length, 2);
+assert.equal(pair.targets(1)[0].visible, false);
+assert.equal(pair.stroke(1), false);
+assert.equal(
+  pair.pick(
+    {
+      intersectObjects(roots) {
+        assert.equal(roots.length, 0);
+        return [];
+      },
+    },
+    {},
+  ),
+  -1,
+);
+assert(!pair.status().includes("waiting"));
+pair.showFloor(2);
+assert(pair.targets(-1).every((o) => o.visible));
+pair.showFloor(1);
+people[0] = walker(4, 6);
+run(65, day, () => pair.showFloor(1));
+assert(near(0, people[0]) && pair.targets(0)[0].visible);
+assert(!pair.targets(1)[0].visible);
+
+const crossing = [new PetLife(0, true), new PetLife(1, false)];
+crossing[0].reset(point(4, -7));
+crossing[1].reset(point(4, -11, 1));
+crossing[0].command("mochi");
+crossing[1].command("pochi");
+const opposite = [walker(3.8, -11, 1), walker(3.8, -7)];
+for (let n = 0; n < 800; n++) {
+  for (let i = 0; i < 2; i++)
+    crossing[i].step(paths, 0.1, opposite, [crossing[1 - i].pos], day);
+  assert(crossing.filter(({ pos: p }) => !p.l && stairs(p.x, p.z)).length <= 1);
+}
+for (const [i, pet] of crossing.entries()) {
+  assert.equal(pet.pos.l, opposite[i].l);
+  assert(
+    !pet.waiting &&
+      Math.hypot(pet.pos.x - opposite[i].x, pet.pos.z - opposite[i].z) < 2.6,
+  );
+}
+people[0] = walker(22, -3.2);
+reset();
+pair.order(0, "mochi");
+pair.order(1, "mochi");
+run(70);
+assert(near(0, people[0]) && near(1, people[0]));
+assert(pos(0).distanceTo(pos(1)) > 1.48);
+console.log(
+  "Two-way and shared stair access, hidden floors and shared follow OK",
+);
+const nap = new PetLife(0, true);
+nap.reset(point(5.6, -12.4, 1));
+nap.command("rest");
+for (let i = 0; i < 150; i++) nap.step(paths, 0.1, [], [], day);
+assert.equal(nap.action, "sleep");
+assert(Math.hypot(nap.pos.x - 6, nap.pos.z + 12.4) > 1.85);
+console.log("Clearing the upper landing before a nap OK");

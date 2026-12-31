@@ -1294,7 +1294,7 @@ function petMenu() {
     '<p>' + t("轻点猫狗摸摸它们，拖动可以调整镜头。", "Tap a pet to stroke it. Drag to move the camera.", "タップでなでる、ドラッグでカメラを移動。") + '</p>';
 }
 function findPets(index: number) {
-  const targets = yard.group.children.filter((o,i) => o.visible && (index < 0 || i === index));
+  const targets = yard.targets(index);
   const t = local(language);
   if (!targets.length) return toast(t("草坪暂时没有安全落点", "No safe spot on the lawn yet", "芝生に安全な場所がありません"));
   yard.look(index);
@@ -3345,6 +3345,7 @@ function drawWorld(now: number) {
     (!view && floor === 1 && cam.position.distanceTo(control.target) < 16)
   );
   for (let a of folk) a.p.visible = !(floor === 1 && a.p.position.y > 3.2);
+  yard.showFloor(floor);
   pavilionFront.visible = galleryHigh.visible =
     view === 2 || (floor === 0 && view !== 1);
   for (const a of folk) {
