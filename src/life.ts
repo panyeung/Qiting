@@ -1,3 +1,4 @@
+import { defaultPets, validPets, type PetProfile } from "./pet-data";
 import { defaults, safeRoutine } from "./routine";
 import { validCompanion, type Companion } from "./companionship";
 import { householdOnHold, validHousehold, type Household } from "./household";
@@ -50,7 +51,7 @@ export const jobs = [
     "屋顶",
   ];
 export function start(): State {
-  return initialGarden();
+  return { ...initialGarden(), pets: defaultPets() };
 }
 function initialGarden() {
   let items: any[] = [];
@@ -89,6 +90,7 @@ function initialGarden() {
   };
 }
 export type State = ReturnType<typeof initialGarden> & {
+  pets?: PetProfile[];
   fastRate?: number;
   chronicle?: Chronicle;
   household?: Household;
@@ -119,6 +121,7 @@ export function valid(v): v is State {
     color = (x) => typeof x === "string" && /^#[a-f0-9]{6}$/i.test(x);
   return (
     v?.version === 3 &&
+    (v.pets === undefined || validPets(v.pets)) &&
     (v.islandGarden === undefined || idx(v.islandGarden, 3)) &&
     num(v.stamp, 0, 1e14) &&
     idx(v.door, 2) &&
@@ -180,6 +183,7 @@ export function migrate(old) {
   if (old?.version === 3) {
     return {
       ...old,
+      pets: old.pets === undefined ? defaultPets() : old.pets,
       // Earlier clients update only speed. An explicit legacy selection wins
       // over a valid extension they carried forward unchanged.
       ...([0, 3, 6].includes(old.speed) && faster.includes(old.fastRate)
@@ -200,6 +204,7 @@ export function migrate(old) {
   }
   if (old?.version !== 2) return old;
   const s = start();
+  if (old.pets !== undefined) s.pets = old.pets;
   if (!Array.isArray(old.people) || old.people.length !== 2) return null;
   for (const k of ["weather", "speed", "season", "hour", "logs"]) s[k] = old[k];
   for (let i = 0; i < 2; i++) {

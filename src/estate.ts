@@ -298,8 +298,10 @@ tree(-10, 19, 5);
 tree(2, -21, 6.5);
 const shoreline = group(g);
 shoreline.name = "Waterfront planting";
+export const shrubBounds: { x: number; z: number; radius: number }[] = [];
 function shrub(x, z, w) {
   if (covered(x, z) || wingAt(x, z, 1.4) >= 0) return;
+  shrubBounds.push({ x, z, radius: w * 0.55 });
   shape(
     Math.abs(x + 6) < 9 && Math.abs(z - 7) < 6 ? shoreline : g,
     leaf,

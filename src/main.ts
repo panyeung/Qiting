@@ -30,7 +30,9 @@ import { Transition, Occlusion } from "./camera/spatial";
 import { Rig, save, read, clamp } from "./camera/rig";
 import { input } from "./camera/input";
 import { covered, wingAt } from "./layout";
-import { pavilionFront, galleryHigh } from "./estate";
+import { pavilionFront, galleryHigh, shrubBounds } from "./estate";
+import { createGardenPets } from "./garden-pets";
+import { defaultPets } from "./pet-data";
 import { Soundscape } from "./ambience";
 import { homeDetails } from "./home";
 import {
@@ -145,7 +147,8 @@ $("main").append(canvas);
 scene.add(world);
 const keepsakes = createKeepsakes();
 const sketches = [deskSketch(0), deskSketch(1)];
-world.add(keepsakes.root);
+const yard = createGardenPets(shrubBounds);
+world.add(keepsakes.root, yard.group);
 scene.environment = probe();
 const outdoorLight = atmosphere(scene, garden, roof, cam, innerWidth < 680);
 scene.environmentIntensity = 0.23;
@@ -326,6 +329,7 @@ function ground(x, z, l) {
 }
 function changed() {
   travel.replan();
+  yard.recheck(travel.plan, v.items, travel.walkers.map(w => w.actual));
   physics?.rebuild(travel.plan, v.items);
   if (travel.notice) {
     toast(travel.notice);
@@ -680,7 +684,7 @@ async function replaceWorld(data: ReturnType<typeof start>) {
   replacing = true;
   document.body.inert = true;
   try {
-    const next = { ...data, stamp: Date.now() };
+    const next = { ...data, pets: data.pets === undefined ? defaultPets() : data.pets, stamp: Date.now() };
     try {
       travel.snapshot();
       const before = { ...v, stamp: next.stamp };
@@ -709,6 +713,23 @@ async function readSlot(n: number): Promise<any> {
     }),
   );
 }
+// Keep the pre-pet snapshot separate from edit undo (41x) and manual
+// checkpoints (42x). If storage refuses it, do not enable autosave.
+async function keepOriginal(id: number, data: unknown) {
+  const key = 430 + id;
+  if (db) {
+    await writeWorld(db, WRITE_TIMEOUT, worlds => {
+      const read = worlds.get(key);
+      read.onsuccess = () => {
+        if (read.result === undefined) worlds.add(data, key);
+      };
+    });
+  } else {
+    const name = "qitingEstate3" + key;
+    if (localStorage.getItem(name) === null)
+      localStorage.setItem(name, JSON.stringify(data));
+  }
+}
 async function restore(id, backup = false) {
   if (replacing || readingSlot) return toast("正在处理存档，请稍候");
   if (backup && !writable) return toast("请先重新读取当前庭院");
@@ -727,8 +748,10 @@ async function restore(id, backup = false) {
     if (data == null) data = await readSlot(100 + key);
     if (data == null) data = await readSlot(key);
     if (data != null) {
-      data = migrate(data);
+      const original = data;
+      data = migrate(original);
       if (!valid(data)) throw new Error("invalid save");
+      if (!backup && original.pets === undefined) await keepOriginal(id, original);
     } else if (backup) return toast("暂无备份");
   } catch {
     if (travel) return toast("读取存档失败，未加载此槽位");
@@ -768,6 +791,8 @@ function refresh() {
   history = [];
   future = [];
   chosen = -1;
+  gestures.cancelTap();
+  yard.load(v.pets ?? []);
   actors();
   rebuild();
   home();
@@ -920,6 +945,7 @@ function show(n) {
         btn("打招呼", "hello") +
         btn("一起生活", "life") +
         btn("动画特写", "theater", who) +
+        petMenu() +
         "<hr>邀请前往<br>" +
         choices(
           sites.map((q) => q.name),
@@ -1068,7 +1094,24 @@ function esc(t) {
   p.textContent = t;
   return p.innerHTML;
 }
+function petStatusLine() {
+  const line = $("#petStatus");
+  if (!line || !v.pets) return;
+  const t = local(language);
+  const labels = {
+    stand: t("张望", "Watching", "きょろきょろ"),
+    walk: t("散步", "Walking", "お散歩"),
+    sit: t("坐着", "Sitting", "おすわり"),
+    down: t("趴着", "Resting", "ひと休み"),
+    sleep: t("熟睡", "Sleeping", "すやすや"),
+    pet: t("撒娇", "Cuddling", "甘え中"),
+    waiting: t("等待空位", "Waiting for space", "空き待ち"),
+  };
+  const text = yard.status().map((state, i) => v.pets[i].name + " · " + labels[state]).join("　");
+  if (line.textContent !== text) line.textContent = text;
+}
 function statusLine() {
+  petStatusLine();
   let p = v.people[who];
   if ($("#status"))
     $("#status").textContent =
@@ -1155,6 +1198,33 @@ function place(k, x, z, idx = -1) {
   show(3);
   return accepted;
 }
+function petMenu() {
+  if (!v.pets?.length) return "";
+  const t = local(language);
+  return '<hr><h2>' + t("庭院宠物", "Garden pets", "庭のペット") + '</h2>' +
+    '<p id="petStatus"></p>' +
+    btn(t("看看它们", "Find pets", "みんなを見る"), "petView", -1) +
+    v.pets.map((p, i) => btn(esc(p.name), "petView", i)).join("") +
+    '<p>' + t("轻点猫狗摸摸它们，拖动可以调整镜头。", "Tap a pet to stroke it. Drag to move the camera.", "タップでなでる、ドラッグでカメラを移動。") + '</p>';
+}
+function findPets(index: number) {
+  const targets = yard.group.children.filter((o,i) => o.visible && (index < 0 || i === index));
+  const t = local(language);
+  if (!targets.length) return toast(t("草坪暂时没有安全落点", "No safe spot on the lawn yet", "芝生に安全な場所がありません"));
+  yard.look(index);
+  const box = new T.Box3().setFromPoints(targets.map(o => o.position));
+  const center = box.getCenter(V());
+  const span = box.getSize(V()).length();
+  home();
+  levels(0);
+  blend.seconds = 0;
+  control.target.copy(center).y += .53;
+  const distance = Math.max(4.2, (span + 1.7) / (.42 * cam.aspect), span + 3);
+  cam.position.copy(control.target).addScaledVector(V(-.08,.25,1).normalize(),distance);
+  control.update();
+  rig.sync();
+  show(-1);
+}
 function focus(i) {
   if (i >= 16) return tour(i - 4);
   if (i === 12) return tour(11);
@@ -1199,6 +1269,8 @@ document.addEventListener("click", async (e) => {
   }
   if (el.id === "time") return show(4);
   switch (a) {
+    case "petView":
+      return findPets(i);
     case "life":
       section = 0;
       return life();
@@ -2643,6 +2715,19 @@ const gestures = input(canvas, {
   },
   tap(x, y, double) {
     if (onStage) return;
+    if (!double && !editing && !placing && mode !== 2 && panel !== 3 &&
+        !readingSlot && !replacing && !document.pointerLockElement) {
+      ray.setFromCamera(new T.Vector2(x * 2 / innerWidth - 1, 1 - y * 2 / innerHeight), cam);
+      const i = yard.pick(ray, world);
+      if (i >= 0 && yard.stroke(i)) {
+        const pet = v.pets[i], t = local(language);
+        const response = pet.species === "kitten"
+          ? t("慢慢眨了眨眼，蹭了蹭你", "blinks slowly and nuzzles you", "がゆっくりまばたきして、すり寄った")
+          : t("歪着头，开心地摇起尾巴", "tilts its head and wags its tail", "が首をかしげて、しっぽを振った");
+        toast(pet.name + (language === "en" ? " " : "") + response);
+        return;
+      }
+    }
     if ((double || view === 2 || view === 4) && !editing && !placing)
       return selectAt(x, y, double);
     singleTap({ clientX: x, clientY: y });
@@ -2941,10 +3026,12 @@ function drawWorld(now: number) {
   }
   folk.forEach((a, i) => (travel.walkers[i].hold = a.gesture >= 0));
   travel.tick(real, openness);
+  yard.tick(real, editing || placing ? 0 : rate(v), travel.walkers.map(w => w.actual), cam, !budget.tier);
   keepsakes.update(v);
   travel.walkers.forEach((w, i) => sketches[i](items, w, travel.rhythm.elapsed[i]));
   if (now > nextHud) {
     refreshHud();
+    if (panel === 1) petStatusLine();
     nextHud = now + 180;
   }
   if (travel.notice) {
@@ -3134,6 +3221,10 @@ function drawWorld(now: number) {
 function levelsIf(n) {
   if (n !== floor) levels(n);
 }
+function publicGarden() {
+  const { pets: _private, ...data } = hasPrivateDates(v) ? withoutPrivateDates(v) : v;
+  return data;
+}
 async function init() {
   let abandoned = false;
   try {
@@ -3205,7 +3296,8 @@ async function init() {
   ready.length && Promise.all(ready).then(shadow);
   connect(
     () => ({
-      ...(hasPrivateDates(v) ? withoutPrivateDates(v) : v),
+      ...publicGarden(),
+      petStatus: yard.status(),
       positions: folk.map((a) => a.p.position.toArray()),
       sites,
       kinds,
