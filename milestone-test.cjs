@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright-core");
-const route = ["4.4", "4.5", "4.6", "4.7", "4.8", "4.9", "5.0", "5.1", "5.2"];
+const route = ["4.4", "4.5", "4.6", "4.7", "4.8", "4.9", "5.0", "5.1", "5.2", "5.3"];
 const current = require("./package.json").version;
 const end = route.indexOf(current.split(".").slice(0,2).join("."));
 assert(end >= 0);
@@ -95,6 +95,10 @@ const label = "test-garden-date";
       }
       if (i >= 1) {
         await tab(4);
+        if (i >= 9) {
+          if (i === 9 || !all) await click("#revisitToggle");
+          assert.equal((await state()).mind.revisit,true);
+        }
         if (i === 1 || !all) {
           await press(book,"添加纪念日");
           await p.evaluate(label => {

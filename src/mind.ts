@@ -1,3 +1,4 @@
+import { revisitChoice } from "./revisit";
 import { plannedActivity, validDayPlan } from "./day-plan";
 import { stops } from "./island-map";
 import { advanceHousehold } from "./household";
@@ -37,12 +38,13 @@ function freshMind() {
     lastAway: { seconds: 0, events: 0, blooms: 0 },
   };
 }
-export type Mind = ReturnType<typeof freshMind> & { dayPlan?: number[] };
+export type Mind = ReturnType<typeof freshMind> & { dayPlan?: number[]; revisit?: true };
 export function validMind(m: Mind) {
   const between = (x: number, max: number) =>
     Number.isFinite(x) && x >= 0 && x <= max;
   const index = (n: number, max: number) => Number.isInteger(n) && between(n, max);
-  return !!m && (m.dayPlan === undefined || validDayPlan(m.dayPlan)) && between(m.elapsed, Number.MAX_SAFE_INTEGER) &&
+  return !!m && (m.revisit === undefined || m.revisit === true) &&
+    (m.dayPlan === undefined || validDayPlan(m.dayPlan)) && between(m.elapsed, Number.MAX_SAFE_INTEGER) &&
     between(m.garden, 7200) && index(m.walks, 1e9) &&
     Array.isArray(m.habits) && m.habits.length === 2 &&
     m.habits.every((a) => Array.isArray(a) && a.length === 9 &&
@@ -152,13 +154,13 @@ function weight(v: State, i: number, k: number, hour: number, comfort: number[])
 }
 
 export function sharedChoice(v: State, hour: number) {
-  const lead = v.routine.round % 2;
+  const lead = v.routine.round % 2, revisit = revisitChoice(v);
   const scores = interests.map((_, k) => {
     const a = weight(v, lead, k, hour, sharedComfort);
     const b = weight(v, 1 - lead, k, hour, sharedComfort);
     if (k === 1 || k === 5) return Math.max(a, b);
     const care = 0.25 + 0.0025 * closeness(v);
-    return a * (1 - care) + b * care - (k === v.routine.last ? 35 : 0);
+    return a * (1 - care) + b * care + (k === revisit ? 24 : 0) - (k === v.routine.last ? 35 : 0);
   });
   return scores.indexOf(Math.max(...scores));
 }
