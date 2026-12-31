@@ -22,7 +22,7 @@ body.camClean > :not(main,#stopClip,#launchGuard){display:none!important}.camToo
 #checkpointPanel button:not(.on):hover{color:#214a3e;background:#d5e4d6}
 #checkpointPanel button[data-checkpoint=delete]:hover{color:#903e27;background:#f9e2d6}
 #checkpointPanel button:disabled{opacity:.6}
-</style><body><main></main><header><svg id="seal" width="45" height="45" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="14"/><path d="M3 18L14 7l14 12M5 22l9-9 11 11M9 26l8-8 7 7"/></svg><div><strong>栖庭</strong><small>LAKE HOUSE　5.0</small></div><button id="time"></button></header><aside></aside><div id="move"></div><div id="info"></div><div id="msg"></div><footer></footer><style>
+</style><body><main></main><header><svg id="seal" width="45" height="45" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="14"/><path d="M3 18L14 7l14 12M5 22l9-9 11 11M9 26l8-8 7 7"/></svg><div><strong>栖庭</strong><small>LAKE HOUSE　5.1</small></div><button id="time"></button></header><aside></aside><div id="move"></div><div id="info"></div><div id="msg"></div><footer></footer><style>
 #stage{display:none}body.studio{background:radial-gradient(ellipse at 53% 40%,var(--studioCenter,#fffefa),var(--studioEdge,#ebe4db));color:#493936}
 .studio #stage{display:block;pointer-events:none;position:fixed;inset:0}
 .studio :is(aside,header,footer,#move,#msg,#info,#launch){display:none!important}
@@ -299,6 +299,12 @@ body.island #townPanel #townFile[hidden]{display:none}
 #info .conversation{display:flex;align-items:center;justify-content:space-between;gap:3px;margin:6px 0 12px}
 #info .conversation button{font-size:12px;margin:0;padding:7px 9px;white-space:nowrap}
 #info .gardenBook{font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+#dayPlan section>div,#dayPlan ol{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:0;margin:6px 0 0;list-style:none}
+#info #dayPlan button{background:#fffdf6;margin:0;padding:8px 1px;font-size:12px}
+#info #dayPlan button.on{background:#275648;color:white}
+#dayPlan li{text-align:center;font-size:12px;padding:4px 0;border-top:2px solid #28504016}
+#dayPlan li span{display:block;color:#526b5c;font-size:11px}
+#dayPlan li[aria-current]{color:#883c22;font-weight:650;border-color:#b45335}
 #info .gardenBook h3{font-weight:650;margin:16px 0 8px}
 #info .gardenBook button{font-size:13px;padding:8px 10px;margin:3px 4px 3px 0;max-width:100%;white-space:normal}
 #info .gardenBook button:disabled{cursor:default;opacity:.55}

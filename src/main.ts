@@ -1,3 +1,4 @@
+import { dayPlanPanel, setDayPlan } from "./day-plan";
 import { version as release } from "../package.json";
 import { precipitation } from "./weather";
 import { lakeMirror } from "./pond-mirror";
@@ -474,7 +475,7 @@ function dailySettings() {
       "会更常相约，优先考虑吃饭和休息。",
       "保留当前安排，直到你下达新指令。",
     ][r.mode] +
-    '</p><div id="wellbeing"></div><h3>全屋灯光</h3>' +
+    '</p><div id="dayPlan" class="gardenBook"></div><div id="wellbeing"></div><h3>全屋灯光</h3>' +
     choices(scenes, "scene", r.scene) +
     "<p>手动开关优先。到「时光」可以逐区调整。</p>" +
     btn("全部恢复感应", "resetLights") +
@@ -553,6 +554,14 @@ function life() {
   refreshHud();
 }
 function refreshHud() {
+  const plan = $("#dayPlan");
+  if (plan && panel === 7) {
+    const html = dayPlanPanel(v, language, hourOf(v));
+    if (lastPlan !== html || !plan.firstChild) {
+      plan.innerHTML = html;
+      lastPlan = html;
+    }
+  }
   const homePanel = $("#householdPanel");
   if (homePanel && panel === 7) mountHousehold(homePanel, v, language, persistLiving, travel);
   if ($("#mindPanel")) {
@@ -1212,6 +1221,13 @@ document.addEventListener("click", async (e) => {
       if (!Number.isInteger(i) || i < 0 || i > 5) return;
       section = i;
       return life();
+    case "planRhythm":
+      if (panel === 7 && section === 1 && setDayPlan(v, Math.floor(i / 4), i % 4)) {
+        persistLiving();
+        refreshHud();
+        $("#dayPlan [data-i='" + i + "']")?.focus({ preventScroll: true });
+      }
+      return;
     case "rhythm":
       setMode(i);
       return life();
@@ -2791,6 +2807,7 @@ $("#move").onpointerdown = (e) => {
 };
 $("#move").onpointerup = $("#move").onpointercancel = () => keys.clear();
 let nextHud = 0,
+  lastPlan = "",
   lastThought = "";
 let last = performance.now(),
   elapsed = 0,

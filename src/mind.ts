@@ -1,13 +1,12 @@
+import { plannedActivity, validDayPlan } from "./day-plan";
 import { stops } from "./island-map";
 import { advanceHousehold } from "./household";
 import { recordMemory } from "./chronicle";
 import type { State } from "./life";
 import type { Activity } from "./activities";
 
-// Ordering matches the nine existing shared activity counters in version 3 saves.
-export const interests = [
-  "读书", "用餐", "电影", "游戏", "露天汤", "睡眠", "创作", "品茶", "内汤",
-];
+export { interests } from "./language";
+import { interests } from "./language";
 export const character = ["慢热 · 爱观察", "好奇 · 爱尝试"];
 const taste = [
   [23, 7, 11, 5, 8, 0, 21, 29, 16],
@@ -25,7 +24,10 @@ type Entry = {
   away: boolean;
   furniture: boolean;
 };
-export function newMind() {
+export function newMind(): Mind {
+  return freshMind();
+}
+function freshMind() {
   return {
     elapsed: 0,
     garden: 0,
@@ -35,12 +37,12 @@ export function newMind() {
     lastAway: { seconds: 0, events: 0, blooms: 0 },
   };
 }
-export type Mind = ReturnType<typeof newMind>;
+export type Mind = ReturnType<typeof freshMind> & { dayPlan?: number[] };
 export function validMind(m: Mind) {
   const between = (x: number, max: number) =>
     Number.isFinite(x) && x >= 0 && x <= max;
   const index = (n: number, max: number) => Number.isInteger(n) && between(n, max);
-  return !!m && between(m.elapsed, Number.MAX_SAFE_INTEGER) &&
+  return !!m && (m.dayPlan === undefined || validDayPlan(m.dayPlan)) && between(m.elapsed, Number.MAX_SAFE_INTEGER) &&
     between(m.garden, 7200) && index(m.walks, 1e9) &&
     Array.isArray(m.habits) && m.habits.length === 2 &&
     m.habits.every((a) => Array.isArray(a) && a.length === 9 &&
@@ -162,13 +164,14 @@ export function sharedChoice(v: State, hour: number) {
 }
 export function soloChoices(v: State, i: number, options: Activity[], hour: number) {
   const scores = interests.map((_, k) => weight(v, i, k, hour, soloComfort[i]));
+  const planned = plannedActivity(v, i, hour);
   const justUsed = mind(v).diary.find(e => e.who === i || e.who === 2)?.furniture;
   return options
     .filter(a => a.key === "tea" || a.key.startsWith("user") || a.key.endsWith(String(i)))
     .map(a => {
       const k = kindOf(a), custom = a.key.startsWith("user");
       return { key: a.key, reason: (custom ? "新家具 · " : "") + thoughts[i][k],
-        score: scores[k] + (custom && !justUsed ? 16 : 0) };
+        score: scores[k] + (k === planned ? 22 : 0) + (custom && !justUsed ? 16 : 0) };
     })
     .sort((a, b) => b.score - a.score);
 }

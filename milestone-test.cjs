@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright-core");
-const route = ["4.4", "4.5", "4.6", "4.7", "4.8", "4.9", "5.0"];
+const route = ["4.4", "4.5", "4.6", "4.7", "4.8", "4.9", "5.0", "5.1"];
 const current = require("./package.json").version;
 const end = route.indexOf(current.split(".").slice(0,2).join("."));
 assert(end >= 0);
@@ -35,7 +35,8 @@ const label = "test-garden-date";
     const open = async version => {
       await p.goto(url);
       await p.waitForFunction(() => !!window.MuseBridge, null, { polling:100 });
-      const expected = version === route[end] ? current : version+".0-preview.1";
+      const expected = version === route[end] ? current :
+        version==="5.0" ? "5.0.0-preview.3" : version+".0-preview.1";
       assert.equal(await p.evaluate(() => MuseBridge.read().release),expected);
       assert.deepEqual(await p.evaluate(() => MuseBridge.read().people.map(q=>q.name)),["Mochi","Pochi"]);
     };
@@ -74,6 +75,11 @@ const label = "test-garden-date";
       if (all && i > 4) assert.equal((await state()).fastRate,60);
       await click("#daily");
       assert.equal(await p.locator('[data-a="dailyTab"]').count(),Math.min(4+i,6));
+      if (i >= 7) {
+        await tab(1);
+        if (i === 7 || !all) await action("planRhythm",1);
+        assert.deepEqual((await state()).mind.dayPlan,[1,0]);
+      }
       await tab(3);
       assert((await uiText("#mindPanel")).includes("品茶"));
       assert.equal(await p.locator('[data-a="lifeLanguage"]').count(),i >= 3 ? 3 : 0);
@@ -118,7 +124,7 @@ const label = "test-garden-date";
           await press(home,"取消约定");
           assert.equal((await state()).companion.picnic,undefined);
           assert.equal((await uiText(home)).includes("允许展示"),i>=5);
-          if (i === 5 || (!all && i === 6)) await press(home,"允许展示");
+          if (i === 5 || (!all && i >= 6)) await press(home,"允许展示");
           if (i >= 5) assert((await state()).household.decor.frame.allowed);
         }
       }
@@ -141,6 +147,7 @@ const label = "test-garden-date";
         assert.equal(events.length,1);
         assert.equal(events[0].celebrations.length,i>=4 ? 1 : 0);
       }
+      if (i>=7) assert.deepEqual(stored.mind.dayPlan,[1,0]);
       if (i>=5) assert.equal(stored.household.decor.frame.allowed,true);
       if (i===end) {
         await open(version);

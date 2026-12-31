@@ -1,3 +1,7 @@
+// Ordering matches the nine existing shared activity counters in version 3 saves.
+export const interests = [
+  "读书", "用餐", "电影", "游戏", "露天汤", "睡眠", "创作", "品茶", "内汤",
+];
 export const languages = ["zh","en","ja"] as const;
 export type Language = typeof languages[number];
 
