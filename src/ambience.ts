@@ -1,4 +1,5 @@
-import type { Travel } from "./travel";
+import { walkPace, type Travel } from "./travel";
+import { stepLength } from "./layout";
 import { room, zones } from "./routine";
 export class Soundscape {
   ctx: AudioContext;
@@ -160,13 +161,16 @@ export class Soundscape {
       );
     if (!this.ambient || !v.speed) return;
     t.walkers.forEach((w, i) => {
-      let current = Math.floor(w.stride / 0.39),
+      // Feet land a quarter cycle after the start of a stride.
+      const current = Math.floor(w.stride / stepLength + .5),
         p = w.actual,
         dx = p.x - focus.x;
       let strength =
         1 / (1 + Math.hypot(dx, p.y - focus.y, p.z - focus.z) * 0.38);
-      if (current !== this.feet[i] && w.walk)
-        this.hit(p.y > 0.9 ? 184 : 119, 0.11 * strength, Math.tanh(dx * 0.43));
+      if (current !== this.feet[i] && w.walk) {
+        const pace = walkPace(w, t.walkers[1-i], t.rhythm.filming);
+        this.hit(p.y > 0.9 ? 184 : 119, 0.11 * strength * pace, Math.tanh(dx * 0.43));
+      }
       this.feet[i] = current;
       if (w.active?.mode === "type" && clock > this.shot) {
         this.hit(
