@@ -375,6 +375,7 @@ export function createPet(species: Species) {
     pose: PetPose = "stand",
     pixels = 300,
     eco = false,
+    ground?: (x: number, z: number) => number,
   ) {
     dt = Math.min(0.1, Math.max(0, dt));
     time += dt;
@@ -467,8 +468,13 @@ export function createPet(species: Species) {
         .applyAxisAngle(up, -yaw)
         .divideScalar(size);
       local.y = arc * (0.105 + min(0.06, speed * 0.02));
-      paw.position.copy(local);
       bounce += local.y * 0.11;
+      if (ground) {
+        const rise = ground(anchor.x, anchor.z) - root.position.y;
+        // At the lip of a landing a paw can overhang an entire floor.
+        local.y += T.MathUtils.clamp(rise, -.21, .24) / size;
+      }
+      paw.position.copy(local);
       const hip = V(x, front ? shoulder : hips, z);
       const ankle = local.clone().add(V(0, 0.135, 0));
       const knee = hip.clone().lerp(ankle, 0.52);

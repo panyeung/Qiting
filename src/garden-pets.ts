@@ -1,26 +1,18 @@
 import * as T from "three";
-import { dims, inside, point, type Plan, type Rect } from "./nav";
-import { createPet, type PetPose } from "./pets";
+import { dims, inside, point, type Plan, type Rect, type Spot } from "./nav";
+import { createPet } from "./pets";
 import type { PetProfile } from "./pet-data";
 import type { State } from "./life";
-
-type Position = { x: number; z: number; y?: number };
-type LawnObstacle = Position & { radius: number };
-type Action = PetPose | "walk";
-const distance = (a: Position, b: Position) => Math.hypot(a.x - b.x, a.z - b.z);
-const cycle: Action[] = [
-  "stand",
-  "walk",
-  "sit",
-  "walk",
-  "down",
-  "sleep",
-  "stand",
-  "walk",
-];
+import { PetLife, type Order, type Climate } from "./pet-life";
+import {
+  distance,
+  petGrid,
+  surface,
+  type Position,
+  type Obstacle,
+} from "./pet-routes";
 // The level lawn south of the tea room, clear of its plinth, the entrance
 // path and pond. Use the grass mesh top, not the residents' path height.
-const grass = 0.01;
 const starts: Position[] = [
   { x: 7.3, z: 14.99 },
   { x: 8.92, z: 14.99 },
@@ -58,17 +50,14 @@ function companion(profile: PetProfile, index: number) {
     index,
     kitten,
     pads,
-    action: "stand" as Action,
-    next: 1,
-    remaining: 9 + index * 2,
-    target: null as Position | null,
+    life: new PetLife(index, kitten),
     reaction: 0,
     retry: 0,
   };
 }
 type Companion = ReturnType<typeof companion>;
 
-export function createGardenPets(scenery: LawnObstacle[]) {
+export function createGardenPets(scenery: Obstacle[]) {
   const group = new T.Group();
   group.name = "Garden pets";
   let pets: Companion[] = [],
@@ -100,18 +89,17 @@ export function createGardenPets(scenery: LawnObstacle[]) {
     o.visible = false;
     const q = starts.find((s) => safe(p, s, residents));
     p.retry = 1;
-    p.action = "stand";
-    p.remaining = 9 + p.index * 2;
-    p.target = null;
+
     p.reaction = 0;
     if (!q) return;
-    o.position.set(q.x, grass, q.z);
+    p.life.reset(point(q.x, q.z));
+    o.position.set(q.x, surface(plan, p.life.pos), q.z);
     o.rotation.y = p.index % 2 ? -0.14 : 0.14;
     o.visible = true;
     p.rig.update(0);
   }
   function recheck(layout: Plan, items: State["items"], residents: Position[]) {
-    plan = layout;
+    plan = petGrid(layout, items, scenery);
     // Reserve the full sweep of doors, including open ones, and the full
     // six-metre length of custom stairs even when no valid flight exists.
     obstacles = plan.blocks.filter((b) => b.l === 0 && b.x > 3 && b.z > 10);
@@ -124,57 +112,32 @@ export function createGardenPets(scenery: LawnObstacle[]) {
         d: (item.k === 10 ? 6 : d) * item.size,
       });
     }
-    for (const p of pets)
-      if (!p.rig.root.visible || !safe(p, p.rig.root.position, residents))
+
+    for (const p of pets) {
+      const { pos } = p.life;
+      p.life.clear();
+      if (
+        !p.rig.root.visible ||
+        !plan.clear(pos) ||
+        (!pos.l &&
+          obstacles.some((b) => inside(pos, b, 0.6) && !plan.flightAt(pos)))
+      )
         place(p, residents);
-  }
-  function decide(p: Companion, residents: Position[]) {
-    p.action = cycle[p.next++ % cycle.length];
-    p.remaining = p.action === "sleep" ? 12 : 4 + p.index;
-    if (p.action !== "walk") return;
-    const from = p.rig.root.position;
-    for (let i = 0; i < 12; i++) {
-      const a = p.index * 2.1 + p.next * 1.8 + i * 2.4;
-      const q = {
-        x: from.x + Math.sin(a) * 1.8,
-        z: from.z + Math.cos(a) * 1.8,
-      };
-      if (safe(p, q, residents)) {
-        p.target = q;
-        p.remaining = 6;
-        return;
-      }
     }
-    p.action = "sit";
   }
-  function step(p: Companion, dt: number, residents: Position[]) {
-    const o = p.rig.root;
-    p.remaining -= dt;
-    if (p.remaining <= 0) {
-      p.target = null;
-      decide(p, residents);
-    }
-    if (!p.target) return;
-    const dx = p.target.x - o.position.x,
-      dz = p.target.z - o.position.z;
-    const gap = Math.atan2(dx, dz) - o.rotation.y;
-    const turn = Math.atan2(Math.sin(gap), Math.cos(gap));
-    o.rotation.y += T.MathUtils.clamp(turn, -3 * dt, 3 * dt);
-    if (Math.abs(turn) > 0.15) return;
-    const length = Math.hypot(dx, dz);
-    const t = Math.min(
-      1,
-      (dt * (p.kitten ? 0.52 : 0.69)) / Math.max(0.001, length),
+  function order(index: number, value: Order) {
+    pets[index]?.life.command(value);
+  }
+  function info(index: number) {
+    return pets[index]?.life.info();
+  }
+  function doorNear(radius: number) {
+    return pets.some(
+      (p) =>
+        p.rig.root.visible &&
+        !p.life.pos.l &&
+        distance(p.life.pos, { x: 4, z: -5 }) < radius,
     );
-    const next = { x: o.position.x + dx * t, z: o.position.z + dz * t };
-    // Validate the swept path in small steps, even at 60x.
-    if (safe(p, next, residents)) {
-      o.position.set(next.x, grass, next.z);
-      if (t < 1) return;
-    }
-    p.target = null;
-    p.action = "stand";
-    p.remaining = 1.2;
   }
   function tick(
     real: number,
@@ -182,6 +145,7 @@ export function createGardenPets(scenery: LawnObstacle[]) {
     residents: Position[],
     camera: T.PerspectiveCamera | null,
     eco: boolean,
+    climate?: Climate,
   ) {
     const elapsed = Math.min(0.65, real) * speed;
     for (const p of pets) {
@@ -191,10 +155,55 @@ export function createGardenPets(scenery: LawnObstacle[]) {
         if (p.retry <= 0) place(p, residents);
         if (!o.visible) continue;
       }
-      if (
-        residents.some((r) => (r.y ?? 0) < 2 && distance(r, o.position) < 1.24)
-      )
-        place(p, residents);
+      const life = p.life;
+      const others = pets
+        .filter((q) => q !== p && q.rig.root.visible)
+        .map((q) => q.life.pos);
+      // Prefer a small step aside on the same surface. Only a layout
+      // invalidation or a completely sealed space may need the lawn fallback.
+      const actor = residents.find(
+        (r) =>
+          Math.abs((r.y ?? 0) - o.position.y) < 1.1 &&
+          distance(r, life.pos) < 1.16,
+      );
+      if (elapsed && actor) {
+        let escape: Spot = null;
+        for (let j = 0; j < 16; j++) {
+          const angle =
+            Math.atan2(life.pos.x - actor.x, life.pos.z - actor.z) +
+            (Math.PI * j) / 8;
+          let q = life.pos;
+          for (let k = 0; k < 7; k++) {
+            const t = plan.step(
+              q,
+              q.x + Math.sin(angle) * 0.19,
+              q.z + Math.cos(angle) * 0.19,
+            );
+            if (
+              !t ||
+              t.l !== life.pos.l ||
+              others.some((b) => b.l === t.l && distance(b, t) < 1.48)
+            )
+              break;
+            q = t;
+            if (
+              residents.every(
+                (r) =>
+                  Math.abs((r.y ?? 0) - plan.height(q)) > 1.1 ||
+                  distance(q, r) >= 1.23,
+              )
+            ) {
+              escape = q;
+              break;
+            }
+          }
+          if (escape) break;
+        }
+        if (escape) {
+          life.clear();
+          life.pos = escape;
+        } else place(p, residents);
+      }
       if (!o.visible) continue;
       const pixels = camera
         ? (innerHeight * (p.kitten ? 0.86 : 1.12)) /
@@ -202,54 +211,46 @@ export function createGardenPets(scenery: LawnObstacle[]) {
             Math.tan((camera.fov * Math.PI) / 360) *
             Math.max(0.1, camera.position.distanceTo(o.position)))
         : 300;
-      if (p.reaction > 0 || !elapsed) {
-        const reaction = Math.min(p.reaction, real);
-        const samples = Math.max(1, Math.ceil(reaction / 0.1));
-        for (let i = 0; i < samples; i++)
-          p.rig.update(
-            reaction / samples,
-            p.action === "walk" ? "stand" : p.action,
-            pixels,
-            eco,
-          );
-        p.reaction = Math.max(0, p.reaction - real);
-      } else {
+      if (elapsed && (!p.reaction || actor)) {
         const count = Math.ceil(elapsed / 0.1);
-        for (let i = 0; i < count; i++) step(p, elapsed / count, residents);
-        // Rendering a fast clock should not cost sixty skeleton solves per frame.
+        for (let i = 0; i < count; i++)
+          life.step(plan, elapsed / count, residents, others, climate);
+      }
+      const q = life.pos;
+      o.position.set(q.x, surface(plan, q), q.z);
+      o.rotation.y = life.yaw;
+      const reaction = Math.min(p.reaction, real);
+      const samples = Math.max(1, Math.ceil(reaction / 0.1));
+      const floor = (x: number, z: number) =>
+        surface(plan, point(x, z, q.l), true);
+      for (let i = 0; i < samples; i++)
         p.rig.update(
-          Math.min(0.1, elapsed),
-          p.action === "walk" ? "stand" : p.action,
+          reaction ? reaction / samples : Math.min(0.1, elapsed),
+          p.reaction || life.action === "walk" ? "stand" : life.action,
           pixels,
           eco,
+          floor,
         );
-      }
+      p.reaction = Math.max(0, p.reaction - real);
       p.pads.forEach((pad, i) => (pad.visible = p.rig.legs[i].swing === 1));
     }
   }
   function look(index: number) {
     for (const p of pets) {
       if (index >= 0 && index !== p.index) continue;
-      if (p.action === "walk") {
-        p.target = null;
-        p.action = "stand";
-      }
-      p.remaining = Math.max(4, p.remaining);
+      if (p.life.action === "walk") p.life.pause(4);
     }
   }
   function stroke(index: number) {
     const p = pets[index];
     if (!p?.rig.root.visible) return false;
-    p.action = "stand";
-    p.remaining = 4;
-    p.target = null;
     p.rig.pet();
     p.reaction = 2;
     return true;
   }
   function status() {
     return pets.map((p) =>
-      !p.rig.root.visible ? "waiting" : p.reaction > 0 ? "pet" : p.action,
+      !p.rig.root.visible ? "waiting" : p.reaction > 0 ? "pet" : p.life.action,
     );
   }
   function pick(ray: T.Raycaster, world: T.Object3D) {
@@ -271,5 +272,17 @@ export function createGardenPets(scenery: LawnObstacle[]) {
       return -1;
     return pets.findIndex((p) => p.rig.root.getObjectById(hit.object.id));
   }
-  return { group, load, recheck, tick, stroke, status, pick, look };
+  return {
+    group,
+    load,
+    recheck,
+    tick,
+    stroke,
+    status,
+    pick,
+    look,
+    order,
+    info,
+    doorNear,
+  };
 }
