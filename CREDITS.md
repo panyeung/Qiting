@@ -24,3 +24,5 @@
 4.1 影片封装使用未修改的 [Mediabunny 1.66.8](https://www.npmjs.com/package/mediabunny/v/1.66.8)，适用 Mozilla Public License 2.0。许可全文见 MEDIABUNNY-LICENSE.txt。[该版本源码包](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz) 中的 package/src 包含原始源码。网页使用浏览器提供的视频编码器。示例影片未添加声音。
 
 4.2《掌心流萤》沿用本项目的 Mochi、Pochi、湖畔木台及四季布景。萤火虫、光晕、动作与运镜由网页程序实时生成。演示影片无声。
+
+蜜柑与栗子的幼崽造型、花纹、关节动作和预览台均由本项目程序化生成。短绒复用 src/fur.ts，距离分级复用 src/detail.ts。独立预览内嵌 Three.js 和随包 MIT 许可，没有远程纹理、字体或音频依赖。
