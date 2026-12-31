@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright-core");
-const route = ["4.4", "4.5", "4.6", "4.7", "4.8", "4.9", "5.0", "5.1", "5.2", "5.3", "5.4", "5.5"];
+const route = ["4.4", "4.5", "4.6", "4.7", "4.8", "4.9", "5.0", "5.1", "5.2", "5.3", "5.4", "5.5", "6.0"];
 const current = require("./package.json").version;
 const end = route.indexOf(current.split(".").slice(0,2).join("."));
 assert(end >= 0);
@@ -80,6 +80,13 @@ const label = "test-garden-date";
         if (i === 7 || !all) await action("planRhythm",1);
         assert.deepEqual((await state()).mind.dayPlan,[1,0]);
       }
+      if (i === 12) {
+        await tab(0);
+        await click("#openLetter");
+        await action("company",2);
+        assert.equal((await state()).mind.company,2);
+        await click("#letterBack");
+      }
       await tab(3);
       assert((await uiText("#mindPanel")).includes("品茶"));
       assert.equal(await p.locator('[data-a="lifeLanguage"]').count(),i >= 3 ? 3 : 0);
@@ -133,6 +140,10 @@ const label = "test-garden-date";
         }
       }
       await click("#time");
+      if (i >= 10) {
+        if (i === 10 || !all) await action("seasonCycle",0);
+        assert.equal((await state()).weatherClock,0);
+      }
       assert.equal(await p.locator('[data-a="speed"]').count(),i>=4?8:4);
       await action("speed",i>=4?7:2);
       assert.equal(i>=4 ? (await state()).fastRate : (await state()).speed, i>=4?60:3);
@@ -152,6 +163,9 @@ const label = "test-garden-date";
         assert.equal(events[0].celebrations.length,i>=4 ? 1 : 0);
       }
       if (i>=7) assert.deepEqual(stored.mind.dayPlan,[1,0]);
+      if (i>=9) assert.equal(stored.mind.revisit,true);
+      if (i>=10) assert.equal(stored.weatherClock,0);
+      if (i>=12) assert.equal(stored.mind.company,2);
       if (i>=5) assert.equal(stored.household.decor.frame.allowed,true);
       if (i===end) {
         await open(version);

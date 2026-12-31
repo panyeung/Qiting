@@ -1,3 +1,4 @@
+import { chooseCompany, inviteFromLetter, letterMarkup, markRead, unread } from "./garden-letter";
 import { dayPlanPanel, setDayPlan } from "./day-plan";
 import { version as release } from "../package.json";
 import { precipitation } from "./weather";
@@ -465,6 +466,7 @@ function dashboard() {
     choices(["中文","EN","日本語"], "lifeLanguage", languages.indexOf(language)) +
     btn(quiet ? say("开启问候","Greet me","挨拶オン") : say("安静模式","Quiet","静かに"), "quiet", 0, quiet) +
     "</div>";
+  if (section === 6) return toggles;
   return '<div class="subnav living-tabs">' + choices(labels,"dailyTab",section) + "</div>" + toggles;
 }
 function persistLiving() {
@@ -513,6 +515,9 @@ function audioSettings() {
 }
 function lifePanel() {
   return (
+    '<button id="openLetter" data-a="openLetter"><span>' +
+    local(language)("庭院来信","Garden letter","庭だより") +
+    '</span><span id="letterCount"></span> ↗</button>' +
     '<div class="join">' +
     choices(
       shared.map((a) => a[0]),
@@ -544,7 +549,9 @@ function life() {
   info.scrollTop = 0;
   info.innerHTML =
     '<button id="close" aria-label="关闭">×</button><h2>' +
-    local(language)("一起生活", "Life together", "ふたりの暮らし") + '</h2>' +
+    (section === 6 ? '<button id="letterBack" data-a="dailyTab" data-i="0">← '+
+      local(language)("一起生活","Life together","ふたりの暮らし")+'</button>' :
+      local(language)("一起生活", "Life together", "ふたりの暮らし")) + '</h2>' +
     dashboard() +
     [
       lifePanel,
@@ -553,6 +560,7 @@ function life() {
       () => '<div id="mindPanel"></div>',
       () => '<div id="chroniclePanel" class="gardenBook"></div>',
       () => '<div id="householdPanel" class="gardenBook"></div>',
+      () => '<div id="gardenLetter" class="gardenBook"></div>',
     ][section]();
   if (section === 4) mountChronicle($("#chroniclePanel"), v, language, persistLiving, writable ? slot : null);
   if ($("#volume"))
@@ -563,7 +571,31 @@ function life() {
   $("#close").onclick = () => show(-1);
   refreshHud();
 }
+function letterHeld() {
+  return readingSlot || replacing || takingPicture() || editing || placing || outdoors;
+}
+let lastLetter = "";
 function refreshHud() {
+  const count = $("#letterCount");
+  if (count) {
+    const n = unread(v).length;
+    const label = n ? String(n) : "";
+    if (count.textContent !== label) count.textContent = label;
+  }
+  const letter = $("#gardenLetter");
+  if (letter && panel === 7) {
+    const html = letterMarkup(travel, language, letterHeld());
+    if (lastLetter !== html || !letter.firstChild) {
+      const active = document.activeElement as HTMLElement;
+      const action = letter.contains(active) && active.dataset.a;
+      letter.innerHTML = lastLetter = html;
+      if (action) {
+        const match = Array.from(letter.querySelectorAll("button")).find(b =>
+          b.dataset.a === action && b.dataset.i === active.dataset.i);
+        match?.focus({ preventScroll: true });
+      }
+    }
+  }
   const plan = $("#dayPlan");
   if (plan && panel === 7) {
     const html = dayPlanPanel(v, language, hourOf(v));
@@ -1244,6 +1276,47 @@ document.addEventListener("click", async (e) => {
       if (!Number.isInteger(i) || i < 0 || i > 5) return;
       section = i;
       return life();
+    case "openLetter":
+      section = 6;
+      return life();
+    case "letterSky":
+      return show(4);
+    case "letterBook":
+    case "letterHome":
+      section = a === "letterBook" ? 4 : 5;
+      life();
+      if (section === 5) {
+        const project = document.querySelector<HTMLDetailsElement>("#householdPanel details[data-project]");
+        if (project) {
+          project.open = true;
+          project.scrollIntoView({block:"nearest"});
+        }
+      }
+      return;
+    case "company":
+    case "readLetter":
+      if (panel !== 7 || section !== 6 || readingSlot || replacing) return;
+      if (a === "readLetter") markRead(v);
+      else if (!chooseCompany(v,i)) return;
+      persistLiving();
+      refreshHud();
+      return;
+    case "letterInvite":
+      if (panel !== 7 || section !== 6) return;
+      if (!inviteFromLetter(travel,i,letterHeld())) {
+        refreshHud();
+        toast(local(language)("暂时无法出发，请看看新安排和路线。","Check the latest plan and route.","予定と道順をご確認ください。"));
+        return;
+      }
+      show(-1);
+      persistLiving();
+      return follow(0,true);
+    case "seeFriend":
+      if (section === 6 && panel === 7 && (i === 0 || i === 1) && !letterHeld()) {
+        show(-1);
+        follow(i);
+      }
+      return;
     case "planRhythm":
       if (panel === 7 && section === 1 && setDayPlan(v, Math.floor(i / 4), i % 4)) {
         persistLiving();
@@ -2380,8 +2453,13 @@ function enter(i: number, id = who, both = false, reset = false, exact = null) {
   levelsIf(p?.floor ?? 0);
   if (i === 1) {
     rig.lift = 0.84;
-    rig.theta = 0.05;
-    rig.el = 0.36;
+    // The longer portrait follow crosses the maple in front of the studio.
+    // Frame both desks just below its canopy. Saved poses still win below.
+    const studio = both && cam.aspect < .78 && travel.walkers.every(
+      w => (w.target ?? w.active)?.key.startsWith("atelier"),
+    );
+    rig.theta = studio ? .17 : .05;
+    rig.el = studio ? .21 : .36;
     rig.radius = 7.9 * Math.max(1, 0.77 / cam.aspect);
     keepFocus = true;
   }

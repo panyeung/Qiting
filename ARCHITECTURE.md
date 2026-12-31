@@ -1,4 +1,12 @@
-# 栖庭 4.3.0 工程说明
+# 栖庭 6.0 开发预览 · 工程说明
+
+## 本地生活与来信
+
+- `src/day-plan.ts` 提供分时作息，`src/revisit.ts` 在开启重温后从收藏里选出最久没有重温的共同休闲经历。`src/mind.ts` 和 `src/companionship.ts` 把它们交给原有的自主选择和相约逻辑。主动关心复用结伴会话，`src/routine.ts` 只有在双方入座后才累计共同时间。手动指令不参与偏好学习。
+- `src/season-cycle.ts` 通过实际推进的庭院秒数计算轮转。进入海岛或独立场景、离线、摄影和暂停时不补算灯会。`src/main.ts` 负责刷新气候和显示池面水灯。家园布置用另一条时钟，由 `src/household.ts` 每 30 个模拟秒调用 `src/home-project.ts`，只有获得同意的项目才可离线推进。
+- `src/garden-letter.ts` 以当前庭院和现有行走状态生成来信。显示前三条未读短记，按模拟时间推进已读位置。建议先考虑体力、饥饿和心情，再看陪伴方式、可重温的经历、个人时段和惯常爱好。确认邀约前再次校验状态和活动编号，调用 `Travel.pair` 同时预订两个座位。失败时恢复原状态。
+- `src/main.ts` 在活动页内显示来信，保留六个主标签。短记和家园进展更新时复用现有刷新周期，内容不变时保留 DOM。窄屏首次双人跟随工作室时向右降低视点，避免近处树叶挡住左桌。已有镜头记忆优先。
+- 存档仍为版本 3。可选字段含 `mind.dayPlan`、`mind.revisit`、`mind.company`、`mind.readAt`、`companion.care`、`weatherClock` 和 `household.project`。载入时校验枚举、时钟范围、展示权限与布置阶段。来信不复制手记、照片或私人日期。试用和复验见 [docs/JOURNEY.md](docs/JOURNEY.md)。
 
 ## 4.3 庭院渲染
 

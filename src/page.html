@@ -22,7 +22,7 @@ body.camClean > :not(main,#stopClip,#launchGuard){display:none!important}.camToo
 #checkpointPanel button:not(.on):hover{color:#214a3e;background:#d5e4d6}
 #checkpointPanel button[data-checkpoint=delete]:hover{color:#903e27;background:#f9e2d6}
 #checkpointPanel button:disabled{opacity:.6}
-</style><body><main></main><header><svg id="seal" width="45" height="45" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="14"/><path d="M3 18L14 7l14 12M5 22l9-9 11 11M9 26l8-8 7 7"/></svg><div><strong>栖庭</strong><small>LAKE HOUSE　5.5</small></div><button id="time"></button></header><aside></aside><div id="move"></div><div id="info"></div><div id="msg"></div><footer></footer><style>
+</style><body><main></main><header><svg id="seal" width="45" height="45" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="14"/><path d="M3 18L14 7l14 12M5 22l9-9 11 11M9 26l8-8 7 7"/></svg><div><strong>栖庭</strong><small>LAKE HOUSE　6.0</small></div><button id="time"></button></header><aside></aside><div id="move"></div><div id="info"></div><div id="msg"></div><footer></footer><style>
 #stage{display:none}body.studio{background:radial-gradient(ellipse at 53% 40%,var(--studioCenter,#fffefa),var(--studioEdge,#ebe4db));color:#493936}
 .studio #stage{display:block;pointer-events:none;position:fixed;inset:0}
 .studio :is(aside,header,footer,#move,#msg,#info,#launch){display:none!important}
@@ -305,6 +305,32 @@ body.island #townPanel #townFile[hidden]{display:none}
 #dayPlan li{text-align:center;font-size:12px;padding:4px 0;border-top:2px solid #28504016}
 #dayPlan li span{display:block;color:#526b5c;font-size:11px}
 #dayPlan li[aria-current]{color:#883c22;font-weight:650;border-color:#b45335}
+#info #openLetter{display:flex;width:100%;align-items:center;gap:8px;margin:0 0 12px;border-radius:12px;background:#234e46;color:#fff5dc;font-size:14px;padding:11px 14px}
+#openLetter span:first-child{margin-right:auto;letter-spacing:.08em;font-weight:600}
+#openLetter span:first-child:before{content:"✉";margin-right:10px;color:#efce90}
+#letterCount:not(:empty){background:#ffdda2;color:#55341e;font-size:12px;border-radius:20px;min-width:21px;padding:2px 5px}
+#info #letterBack{background:transparent;font-size:16px;font-weight:650;padding:0;margin:0}
+#gardenLetter .letterCover{position:relative;isolation:isolate;color:#fff7e1;overflow:hidden;border-radius:14px;background:linear-gradient(135deg,#163e3b,#326161 58%,#d2946e)}
+#gardenLetter .letterCover>div{padding:14px 16px;font-size:12px}
+#gardenLetter .letterHills{position:absolute;z-index:-1;right:0;bottom:0;width:100%;height:100%;max-width:365px}
+#gardenLetter .letterCover h2{font-size:21px;letter-spacing:.07em;margin:4px 0 7px}
+#info #gardenLetter .letterCover button{padding:4px 12px;font-size:12px;color:#ffeec8;background:#193e38e6;border:1px solid #f4db9b66}
+#gardenLetter .friendRow,#gardenLetter .companyRow{display:grid;gap:6px;grid-template-columns:repeat(2,minmax(0,1fr));margin:9px 0}
+#gardenLetter .companyRow{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+#info #gardenLetter .residentPeek{margin:0;background:#f4e6cd;color:#644d2d;text-align:left;border-radius:12px;padding:10px 12px}
+#info #gardenLetter .residentPeek+.residentPeek{background:#f7e2da;color:#723841}
+#gardenLetter .residentPeek b{display:block;font:600 16px Georgia,serif}
+#gardenLetter .residentPeek span{display:block;margin-top:4px;font-size:12px}
+#info #gardenLetter .companyRow button{margin:0;padding:9px 2px;font-size:12px}
+#info #gardenLetter button[aria-pressed=true],#info #gardenLetter .inviteLetter{background:#255346;color:#fffdf4}
+#info #gardenLetter .inviteLetter{margin:5px 0 0;width:100%}
+#gardenLetter ol{padding:0;list-style:none;margin:4px 0}
+#gardenLetter li{border-bottom:1px solid #24463818;padding:6px 0}
+#gardenLetter li span{float:right;color:#476b60;font-size:12px}
+#info #gardenLetter button:hover,#info #openLetter:hover{box-shadow:inset 0 0 0 2px #b67c3d}
+#info:has(#gardenLetter){width:min(368px,92%);background:#fffdf6f5}
+@media(max-width:650px){#info:has(#gardenLetter){width:92%}}
+
 #info .gardenBook h3{font-weight:650;margin:16px 0 8px}
 #info .gardenBook button{font-size:13px;padding:8px 10px;margin:3px 4px 3px 0;max-width:100%;white-space:normal}
 #info .gardenBook button:disabled{cursor:default;opacity:.55}

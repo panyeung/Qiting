@@ -38,12 +38,14 @@ function freshMind() {
     lastAway: { seconds: 0, events: 0, blooms: 0 },
   };
 }
-export type Mind = ReturnType<typeof freshMind> & { dayPlan?: number[]; revisit?: true };
+export type Mind = ReturnType<typeof freshMind> & { dayPlan?: number[]; revisit?: true; company?: number; readAt?: number };
 export function validMind(m: Mind) {
   const between = (x: number, max: number) =>
     Number.isFinite(x) && x >= 0 && x <= max;
   const index = (n: number, max: number) => Number.isInteger(n) && between(n, max);
-  return !!m && (m.revisit === undefined || m.revisit === true) &&
+  return !!m && (m.company === undefined || [1, 2, 3].includes(m.company)) &&
+    (m.readAt === undefined || between(m.readAt, m.elapsed)) &&
+    (m.revisit === undefined || m.revisit === true) &&
     (m.dayPlan === undefined || validDayPlan(m.dayPlan)) && between(m.elapsed, Number.MAX_SAFE_INTEGER) &&
     between(m.garden, 7200) && index(m.walks, 1e9) &&
     Array.isArray(m.habits) && m.habits.length === 2 &&
