@@ -1,6 +1,15 @@
 import { dayPlanPanel, setDayPlan } from "./day-plan";
 import { version as release } from "../package.json";
 import { precipitation } from "./weather";
+import {
+  advanceSeasonCycle,
+  currentSeason,
+  cycleNote,
+  setFixedWeather,
+  setSeasonCycle,
+  syncSeason,
+} from "./season-cycle";
+import { pondLanterns } from "./pond-lanterns";
 import { lakeMirror } from "./pond-mirror";
 import { filmDialog } from "./film-dialog";
 import { storyboard } from "./storyboard";
@@ -242,6 +251,7 @@ function updateLights(at: { x: number; y: number; z: number }) {
 const details = homeDetails(lights),
   sound = new Soundscape();
 const weatherField = precipitation(scene, rand);
+const lanterns = pondLanterns(scene);
 const lakeShots = [
   { title: "池畔夕照", season: 1, weather: 0, hour: 17, shot: 16 },
   { title: "听雨望桥", season: 2, weather: 1, hour: 13, shot: 17 },
@@ -562,6 +572,11 @@ function refreshHud() {
       lastPlan = html;
     }
   }
+  if (panel === 4 && v.weatherClock !== undefined) {
+    const note = $("#seasonOutlook");
+    const text = cycleNote(v, language, takingPicture());
+    if (note && note.textContent !== text) note.textContent = text;
+  }
   const homePanel = $("#householdPanel");
   if (homePanel && panel === 7) mountHousehold(homePanel, v, language, persistLiving, travel);
   if ($("#mindPanel")) {
@@ -796,7 +811,8 @@ function climate() {
     h = v.hour < 0 ? date.getHours() : v.hour,
     night = h < 6 || h >= 19,
     late = h >= 16 && h < 19,
-    season = v.season || Math.floor(((date.getMonth() + 10) % 12) / 3) + 1;
+    season = currentSeason(v, date);
+  lanterns(v, 0);
   document.body.classList.toggle("night", night);
   scene.environmentIntensity = night ? 0.12 : late ? 0.18 : 0.23;
   sky.intensity = night ? 0.79 : v.weather === 1 ? 1.15 : late ? 1.12 : 1.49;
@@ -992,7 +1008,14 @@ function show(n) {
           [-1, 7, 13, 17, 21].indexOf(v.hour),
         ) +
         "<hr>" +
-        choices(["晴", "雨", "雪"], "weather", v.weather) +
+        choices(["晴", "雨", "雪"], "weather", v.weatherClock === undefined ? v.weather : -1) +
+        btn(local(language)("天气轮转", "Weather cycle", "天気の移り変わり"),
+          "seasonCycle", 0, v.weatherClock !== undefined) +
+        '<p id="seasonOutlook" style="white-space:pre-line">' +
+        cycleNote(v, language, takingPicture()) + "</p>" +
+        (v.weatherClock === undefined ? "" :
+          btn(local(language)("去桥边", "View pond", "橋のそばへ"), "festivalView") +
+          btn(local(language)("固定当前天气", "Hold weather", "今の天気に固定"), "holdWeather")) +
         "<hr>" +
         choices(["自动", "春", "夏", "秋", "冬"], "season", v.season) +
         "<hr>湖光入室 · 切换机位、季节和天气<br>" +
@@ -1193,7 +1216,7 @@ document.addEventListener("click", async (e) => {
     const shot = lakeShots[i];
     v.hour = shot.hour;
     v.season = shot.season;
-    v.weather = shot.weather;
+    setFixedWeather(v, shot.weather);
     tour(shot.shot);
     climate();
     store();
@@ -1461,11 +1484,19 @@ document.addEventListener("click", async (e) => {
     case "mode":
       mode = i;
       return show(i === 2 ? 3 : 2);
+    case "festivalView":
+      tour(17);
+      return show(-1);
+    case "seasonCycle":
+    case "holdWeather":
+      setSeasonCycle(v, a === "seasonCycle" && v.weatherClock === undefined);
+      break;
     case "weather":
-      v.weather = i;
+      setFixedWeather(v, i);
       break;
     case "season":
       v.season = i;
+      syncSeason(v);
       break;
     case "hour":
       v.hour = [-1, 7, 13, 17, 21][i];
@@ -2956,7 +2987,13 @@ function drawWorld(now: number) {
     statusLine();
   }
   folk.forEach((a, i) => (travel.walkers[i].hold = a.gesture >= 0));
+  const beforeTick = v.mind.elapsed;
   travel.tick(real, openness);
+  if (v.weatherClock !== undefined) {
+    const held = filming || editing || placing;
+    if (advanceSeasonCycle(v, v.mind.elapsed - beforeTick, held, date)) climate();
+    lanterns(v, held || !v.speed || v.routine.mode === 2 ? 0 : dt);
+  }
   keepsakes.update(v);
   travel.walkers.forEach((w, i) => sketches[i](items, w, travel.rhythm.elapsed[i]));
   if (now > nextHud) {
@@ -2998,7 +3035,7 @@ function drawWorld(now: number) {
   outdoorLight(
     time,
     dt,
-    v.season || Math.floor(((new Date().getMonth() + 10) % 12) / 3) + 1,
+    currentSeason(v, date),
     v.hour < 0 ? new Date().getHours() : v.hour,
     v.weather,
     sun.position,
