@@ -496,9 +496,17 @@ for (let i = 0; i < 26; i++) {
 // L-shaped house. Each volume has its own roof and cutaway envelope.
 const f = 0.91,
   u = 4.51;
+// Only the oak cap should face up. A second top just 1.5 mm below it
+// can win the depth test in wide shots. Keep the shared box untouched.
+const slabShell = box.clone();
+slabShell.setIndex(
+  Array.from(box.index.array).filter((i) => box.attributes.normal.getY(i) < 1),
+);
+const capThickness = 0.055, capOffset = 0.026;
+const shellHeight = 0.32 - capOffset - capThickness / 2;
 function slab(p, x, z, w, d, y) {
-  B(p, x, y - 0.16, z, w, 0.32, d, tim);
-  B(p, x, y - 0.026, z, w, 0.055, d, oak);
+  shape(p, slabShell, x, y - 0.32 + shellHeight / 2, z, w, shellHeight, d, tim);
+  B(p, x, y - capOffset, z, w, capThickness, d, oak);
 }
 B(base, 6, 0.38, -9.5, 20, 0.76, 9, stone);
 B(base, 12, 0.38, -2.5, 8, 0.76, 5, stone);
