@@ -98,7 +98,7 @@ export function furniture(
   kind,
   color,
   flight?: import("./nav").Flight,
-  tile?: { x: number; z: number; l: number; size: number; a: number },
+  placement?: { x: number; z: number; l: number; size: number; a: number },
 ) {
   let p = new T.Group();
   if (kind === "盆栽") {
@@ -125,11 +125,11 @@ export function furniture(
         b(p, i, 1.1, 0, 0.07, 2.2, 0.19, dark);
   } else if (
     kind === "地板" &&
-    tile?.l &&
-    tile.a === 0 &&
-    tile.size === 1 &&
-    tile.z === -2 &&
-    tile.x === 8
+    placement?.l &&
+    placement.a === 0 &&
+    placement.size === 1 &&
+    placement.z === -2 &&
+    placement.x === 8
   ) {
     // The preset walkway ends at the balcony (x=8). Only draw the exposed
     // part. Keep the original editable item, navigation grid and support.

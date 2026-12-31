@@ -172,3 +172,18 @@ const expanded = new Plan([large, part(6, -15, 12, 1)], false);
 verifyGeometry(expanded, large);
 walk(expanded, point(-15, 22.8), point(-15, 12, 1));
 console.log("22 tread surfaces agree with the foot sampler at 1x and 1.5x");
+
+// Passing a placement for the balcony join must never replace the slate
+// colour on a desk monitor, keyboard or teapot.
+for (const kind of ["电脑桌", "茶桌"]) {
+  const placement = part(6, 8, -2, 1);
+  for (const item of [undefined, placement]) {
+    const mesh = m.exports.furniture(kind, placement.col, undefined, item).children[0];
+    const colors = mesh.geometry.attributes.color;
+    const c = mesh.material.color.clone();
+    let slate = 0;
+    for (let i = 0; i < colors.count; i++)
+      if (c.fromBufferAttribute(colors, i).getHex() === 0x344958) slate++;
+    assert(slate > 0, kind + " lost its slate accents");
+  }
+}
