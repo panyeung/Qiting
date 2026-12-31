@@ -357,7 +357,7 @@ function rebuild() {
   furn.clear();
   if (travel) changed();
   items = v.items.map((t, i) => {
-    let m = furniture(kinds[t.k], t.col, travel?.plan.stair(t));
+    let m = furniture(kinds[t.k], t.col, travel?.plan.stair(t), t);
     m.position.set(
       t.x,
       ground(t.x, t.z, t.l) - (t.k === 6 ? 0.1 * t.size : 0),

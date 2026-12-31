@@ -445,8 +445,21 @@ for (let i = 0; i <= 34; i++) {
 }
 for (let x of [-7.6, -4.4]) for (let z of [0.56, 13.6]) lamp(g, x, z);
 for (let i = 0; i < 11; i++) B(g, 4 - i, 0.083, 15, 0.94, 0.17, 1.62, 0xd5c4aa);
-for (let i = 0; i < 10; i++)
-  B(g, -16, 0.08, 13.6 - i * 1.52, 1.54, 0.16, 1.43, 0xb4aa97);
+// End the northbound path before the wavy east-west paving at the T junction.
+// Keep the south edge of the final stone aligned with the old path.
+for (let i = 0; i < 10; i++) {
+  const trim = i === 9 ? 0.34 : 0;
+  B(
+    g,
+    -16,
+    0.08,
+    13.6 - i * 1.52 + trim / 2,
+    1.54,
+    0.16,
+    1.43 - trim,
+    0xb4aa97,
+  );
+}
 B(spa, -16, 0.23, -9, 12, 0.46, 11, oak);
 for (let i of [-1, 1]) {
   B(spa, -16 + i * 5.8, 1.63, -9, 0.2, 2.65, 11, tim);
@@ -502,7 +515,8 @@ const slabShell = box.clone();
 slabShell.setIndex(
   Array.from(box.index.array).filter((i) => box.attributes.normal.getY(i) < 1),
 );
-const capThickness = 0.055, capOffset = 0.026;
+const capThickness = 0.055,
+  capOffset = 0.026;
 const shellHeight = 0.32 - capOffset - capThickness / 2;
 function slab(p, x, z, w, d, y) {
   shape(p, slabShell, x, y - 0.32 + shellHeight / 2, z, w, shellHeight, d, tim);
