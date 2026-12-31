@@ -15,7 +15,7 @@ import {start, migrate, valid, simulate, log} from "./src/life";
 import {openCalendar} from "./src/chronicle";
 import {commitReplacement, writeWorld} from "./src/sync";
 import {inside, furnitureBoxes as movables} from "./src/nav";
-export {commitReplacement};
+export {commitReplacement,writeWorld};
 export function app(db, localStorage, initial) {
   let v = initial, slot = 1, outdoors = false, refreshes = 0;
   const document = {body:{inert:false}};
@@ -39,13 +39,55 @@ export function app(db, localStorage, initial) {
 export const world = start;
 `;
 const m = {exports:{}};
-new Function("module","exports",require("esbuild").buildSync({
+const bundle=require("esbuild").buildSync({
   stdin:{contents:fixture,resolveDir:process.cwd(),loader:"ts"},
   platform:"node",bundle:true,write:false,format:"cjs",
-}).outputFiles[0].text)(m,m.exports);
+}).outputFiles[0].text;
+new Function("module","exports",bundle)(m,m.exports);
 const {app,world,commitReplacement} = m.exports;
 
+// Simulate a long, synchronous first WebGL draw without slowing down the suite.
+// Pending IndexedDB callbacks must get a chance to run before a late watchdog
+// cancels them. A real hang still has a bounded deadline.
+async function delayedCommit() {
+  const m={exports:{}}, timers=new Set();
+  let clock=0, tx, aborted=0;
+  const schedule=(fn,ms)=>{const timer={fn,ms};timers.add(timer);return timer};
+  const fire=late=>{
+    assert.equal(timers.size,1);
+    const [timer]=timers;
+    timers.delete(timer);
+    clock+=timer.ms+late;
+    timer.fn();
+    return timer.ms;
+  };
+  const db={transaction(){
+    return tx={objectStore:()=>({}),abort(){aborted++;tx.onabort()}};
+  }};
+  new Function("module","exports","performance","setTimeout","clearTimeout",bundle)(
+    m,m.exports,{now:()=>clock},schedule,t=>timers.delete(t));
+  const write=()=>m.exports.writeWorld(db,8000,()=>{});
+  const result=write().then(()=>true,()=>false);
+  assert.equal(fire(1100),8000);
+  assert.equal(aborted,0,"a late timeout raced the pending commit");
+  tx.oncomplete();
+  assert(await result);
+  assert.equal(timers.size,0);
+  const hung=assert.rejects(write());
+  fire(1100);
+  assert(fire(1200)<=1000);
+  await hung;
+  assert.equal(aborted,1);
+  assert.equal(timers.size,0);
+  const onTime=assert.rejects(write());
+  fire(0);
+  await onTime;
+  assert.equal(aborted,2);
+  assert.equal(timers.size,0);
+  console.log("Storage watchdog OK: delayed commit, one bounded grace period, normal timeout.");
+}
 async function test() {
+  await delayedCommit();
   const old = world(), next = world();
   old.people[1].bond = 74;
   next.people[1].bond = 33;

@@ -2,6 +2,7 @@ import {
   PerspectiveCamera,
   Vector3,
   Raycaster,
+  type Intersection,
   Mesh,
   Material,
   Object3D,
@@ -33,6 +34,10 @@ export class Transition {
     cam.updateMatrixWorld();
   }
 }
+export interface CameraSubject {
+  position: Vector3;
+  clearance: number;
+}
 // Clone only intersected materials so other objects sharing them remain opaque.
 export class Occlusion {
   fading = new Map<
@@ -42,25 +47,26 @@ export class Occlusion {
   next = 0;
   pull = 0;
   desired = 0;
+  private subjectCount = 0;
   update(
     cam: PerspectiveCamera,
     target: Vector3,
     roots: Object3D[],
     dt: number,
     mode: number,
+    subjects: readonly CameraSubject[] = [],
   ) {
     const now = performance.now();
     if (!roots.length) this.desired = this.pull = 0;
-    if (roots.length && now > this.next) {
+    if (
+      roots.length &&
+      (now > this.next || subjects.length !== this.subjectCount)
+    ) {
       this.next = now + 160;
-      const dir = target.clone().sub(cam.position),
-        dist = dir.length();
-      const ray = new Raycaster(
-        cam.position,
-        dir.normalize(),
-        0.05,
-        dist - 0.48,
-      );
+      this.subjectCount = subjects.length;
+      const dist = target.distanceTo(cam.position);
+      const ray = new Raycaster();
+      ray.near = 0.05;
       const meshes: Mesh[] = [];
       for (const r of roots)
         r.traverseVisible((o: Mesh) => {
@@ -71,7 +77,18 @@ export class Occlusion {
           )
             meshes.push(o);
         });
-      const hits = ray.intersectObjects(meshes, false);
+      // A clear midpoint says nothing about the view of either resident.
+      const hits: Intersection[] = [];
+      const sightlines = subjects.length
+        ? subjects
+        : [{ position: target, clearance: 0.48 }];
+      for (const { position, clearance } of sightlines) {
+        const dir = position.clone().sub(cam.position);
+        ray.far = dir.length() - clearance;
+        if (ray.far <= ray.near) continue;
+        ray.set(cam.position, dir.normalize());
+        ray.intersectObjects(meshes, false, hits);
+      }
       this.desired =
         mode === 1 && hits.some((h) => h.distance < 0.9)
           ? Math.min(dist * 0.24, 1.2)
@@ -96,11 +113,11 @@ export class Occlusion {
         target.clone().sub(cam.position).normalize(),
         this.pull,
       );
+    const opacity = mode === 0 || subjects.length ? 0.025 : 0.14;
     for (const [m, f] of this.fading) {
       const active = roots.length && now < f.until;
       f.temp.opacity +=
-        ((active ? (mode === 0 ? 0.025 : 0.14) : f.original.opacity) -
-          f.temp.opacity) *
+        ((active ? opacity : f.original.opacity) - f.temp.opacity) *
         (1 - Math.exp(-dt * 12));
       if (
         !roots.length ||

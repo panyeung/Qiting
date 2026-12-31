@@ -1,7 +1,7 @@
 import type { State } from "./life";
 import type { Travel } from "./travel";
 import type { Activity } from "./activities";
-import { favorite, interests, kindOf } from "./mind";
+import { closeness, favorite, interests, kindOf } from "./mind";
 import { atRest, pairs, room } from "./routine";
 import { local, vocabulary, type Language } from "./language";
 import { canPicnic, picnic } from "./household";
@@ -9,6 +9,8 @@ import { canPicnic, picnic } from "./household";
 type Session = {
   lead: number;
   host?: true;
+  care?: number; // Shared activity offered as care, including 0 (reading).
+  rest?: true; // A restorative soak is not a newly learned interest.
   kind: "shared" | "nearby" | "desks";
   seats: string[];
   elapsed: number; // Saturates at the five-second memory threshold.
@@ -23,9 +25,11 @@ export type Companion = {
   session?: Session;
   picnic?: { phase: "waiting" | "going" | "seated"; elapsed: number; retry: number };
   deferred?: number;
+  care?: { lead: number; activity: number; count: number; away: boolean };
 };
 
 const limit = 1_000_000;
+const hobbies = [0, 2, 3, 4, 6, 7, 8];
 const quietKinds = [0, 2, 3, 6, 7];
 const seatKey = /^(?:(?:sofa|meal|film|pc|spa|atelier|matcha|hinoki)[01]|tea|user\d{1,3})$/;
 
@@ -38,10 +42,16 @@ export function validCompanion(value: unknown): boolean {
       (p.phase !== "waiting" && (s !== undefined || p.retry !== 0)) ||
       (p.phase !== "seated" && p.elapsed !== 0))) return false;
   const index = (v: number) => v === 0 || v === 1;
+  const care = c.care;
+  if (care !== undefined && (!care || Array.isArray(care) || !index(care.lead) || !hobbies.includes(care.activity) ||
+      !Number.isInteger(care.count) || care.count < 1 || care.count > limit ||
+      typeof care.away !== "boolean" || Object.keys(care).some(k => !["lead", "activity", "count", "away"].includes(k)))) return false;
   const counts = (a: number[], length: number) =>
     Array.isArray(a) && a.length === length &&
     a.every(n => Number.isInteger(n) && n >= 0 && n <= limit);
   return counts(c.initiated, 2) && counts(c.accepted, 2) && counts(c.shared, 9) &&
+    (!care || (c.initiated[care.lead] > 0 && c.accepted[1 - care.lead] > 0 &&
+      c.shared[care.activity] > 0 && care.count <= c.shared.reduce((a,b) => a+b, 0))) &&
     (c.deferred === undefined || index(c.deferred)) &&
     Number.isInteger(c.quietTotal) && c.quietTotal <= limit &&
     Array.isArray(c.quiet) && c.quiet.length <= Math.min(8, c.quietTotal) && c.quiet.every(q =>
@@ -52,6 +62,10 @@ export function validCompanion(value: unknown): boolean {
       s.elapsed >= 0 && s.elapsed <= 5 && Array.isArray(s.seats) &&
       s.seats.length === 2 && s.seats[0] !== s.seats[1] &&
       s.seats.every(k => typeof k === "string" && seatKey.test(k)) &&
+      (s.care === undefined || (s.kind === "shared" && hobbies.includes(s.care) &&
+        s.seats[0] === pairs[s.care] + "0" && (s.elapsed < 5 ||
+          (care?.activity === s.care && care.lead === s.lead)))) &&
+      (s.rest === undefined || (s.rest === true && (s.care === 4 || s.care === 8))) &&
       (s.host === undefined || (s.host === true && s.kind === "shared" &&
         s.seats[0] === "matcha0" && s.lead === 1)) &&
       (s.kind === "nearby" || (s.kind === "desks" || s.kind === "shared") &&
@@ -148,13 +162,36 @@ function nearby(t: Travel) {
   return p.l === q.l && room(p) === room(q) && Math.hypot(p.x - q.x, p.z - q.z) <= 3;
 }
 
+// A closer friend notices a smaller dip in mood. The offer still goes
+// through the ordinary consent and reservation checks, with no reward yet.
+function offerCare(v: State, activity: number) {
+  if (activity === 1 || activity === 5 || v.people.some((p, i) =>
+      p.energy < 36 || v.routine.hunger[i] > 62)) return;
+  const bond = closeness(v);
+  const lead = v.people[0].fun > v.people[1].fun ? 0 : 1;
+  const helper = v.people[lead], guest = v.people[1 - lead];
+  if (helper.fun >= 54 && helper.fun - guest.fun >= 12 && guest.fun < 42 + bond * .12)
+    return { lead, activity: favorite(v, 1 - lead), rest: false };
+
+  // As they grow familiar, even two cheerful residents can look after
+  // each other. Avoid back-to-back baths and don't replace a meal or nap.
+  if (bond < 18 || guest.fun < 54 || [4,8].includes(v.routine.last)) return;
+  const tired = v.people[0].energy < v.people[1].energy ? 0 : 1;
+  const low = v.people[tired].energy, high = v.people[1 - tired].energy;
+  if (low < 51 && high >= 55 && high - low >= 10)
+    return { lead: 1 - tired, activity: v.weather === 0 ? 4 : 8, rest: true };
+}
+
 // Proximity is only an opportunity to ask. Preserve the current seats
 // when both already have different activities and agree to keep company.
 export function invite(t: Travel, activity: number, write: (s: string) => void) {
   if (t.rhythm.filming || t.v.companion?.picnic) return false;
-  const v = t.v, r = v.routine, lead = r.round % 2, guest = 1 - lead;
+  const v = t.v, r = v.routine;
   const c = companion(v);
   const together = nearby(t);
+  const care = together ? undefined : offerCare(v, activity);
+  const lead = care?.lead ?? r.round % 2, guest = 1 - lead;
+  if (care) activity = care.activity;
   const unwilling = v.people.findIndex((p, i) => {
     const w = t.walkers[i];
     if (w.active?.mode === "lie" && p.left > 0) return true;
@@ -177,15 +214,20 @@ export function invite(t: Travel, activity: number, write: (s: string) => void) 
   const seats = together ? t.occupied : [base + "0", base + "1"];
   if (!together && !t.pair(seats, true)) return false;
   const kind = together ? "nearby" :
-    base === "atelier" && favorite(v, 1) === 3 ? "desks" : "shared";
+    !care && base === "atelier" && favorite(v, 1) === 3 ? "desks" : "shared";
   c.session = { lead, seats, kind, elapsed: 0 };
+  if (care) {
+    c.session.care = activity;
+    if (care.rest) c.session.rest = true;
+  }
   delete c.deferred;
   if (kind === "shared") {
     // Pochi may suggest Mochi's favorite tea to be kind. Initiating an
     // outing doesn't imply the host has personally developed a taste for it.
     const host = lead === 1 && activity === 7 && favorite(v,0) === 7 && favorite(v,1) !== 7;
     if (host) c.session.host = true;
-    t.walkers[host ? lead : guest].accompanying = true;
+    t.walkers[host || care ? lead : guest].accompanying = true;
+    if (care?.rest) t.walkers[guest].accompanying = true;
   }
   return true;
 }
@@ -216,6 +258,12 @@ export function spendTime(t: Travel, s: Session, elapsed: number, away: boolean)
   add(c.accepted, 1 - s.lead);
   if (s.kind === "shared") {
     add(c.shared, t.rhythm.joint);
+    if (s.care !== undefined) {
+      const guest = v.people[1 - s.lead];
+      if (s.rest) guest.energy = Math.min(100, guest.energy + 6);
+      else guest.fun = Math.min(100, guest.fun + 6);
+      c.care = { lead: s.lead, activity: s.care, count: Math.min(limit, (c.care?.count ?? 0) + 1), away };
+    }
   } else {
     const activities = t.walkers.map((w, i) => kindOf(companionActivity(v, i, w.active)));
     c.quietTotal = Math.min(limit, c.quietTotal + 1);
@@ -234,6 +282,34 @@ export function companionGlance(t: Travel, i: number) {
   const a = t.walkers[i].active, b = t.walkers[1-i].active;
   const right = (b.target.x-a.target.x)*Math.cos(a.yaw) - (b.target.z-a.target.z)*Math.sin(a.yaw);
   return Math.sign(right) * 0.44 * Math.sin(phase * Math.PI) ** 2;
+}
+
+// Use fixed labels only. No saved log text, dates or user-provided descriptions.
+export function careSummary(v: State, lang: Language = "zh"): string {
+  const c = v.companion, s = c?.session;
+  const offer = s?.care !== undefined && s.elapsed < 5;
+  const last = c?.care;
+  if (!offer && !last) return "";
+  const lead = offer ? s.lead : last.lead;
+  const by = lead ? "Pochi" : "Mochi", guest = lead ? "Mochi" : "Pochi";
+  const k = offer ? s.care : last.activity;
+  const action = ["读书", "", "看电影", "玩游戏", "泡露天温泉", "", "画画", "品茶", "泡桧木内汤"][k];
+  const pastime = ["a quiet read", "", "a movie", "a game", "a soak outdoors", "", "some drawing", "tea", "a warm bath"][k];
+  const hobby = vocabulary.ja.hobbies[k];
+  const say = local(lang);
+  if (offer && s.rest) return say(
+    `${by} 想陪 ${guest} ${action}，歇歇脚。`,
+    `${by} invited ${guest} for ${pastime} to unwind.`,
+    `${by} が ${guest} を${hobby}に誘いました。「少し休もう」`);
+  if (offer) return say(
+    `${by} 想陪 ${guest} 一起${action}。`,
+    `${by} would like to join ${guest} for ${pastime}.`,
+    `${by} が ${guest} を大好きな${hobby}に誘いました。`);
+  const when = last.away ? say("离线 · ", "While away · ", "留守中 · ") : "";
+  return when + say(
+    `上次，${by} 陪 ${guest} 一起${action}。彼此关心过 ${last.count} 次。`,
+    `Last time, ${by} joined ${guest} for ${pastime}. Moments of care · ${last.count}.`,
+    `前回は ${by} が ${guest} と一緒に${hobby}。思いやりの時間は合計 ${last.count} 回。`);
 }
 
 export function companionSummary(v: State, lang: Language) {

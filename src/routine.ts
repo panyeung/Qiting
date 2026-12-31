@@ -265,15 +265,18 @@ export class Rhythm {
       atRest(ws[i]) && (!ws[i].manual || people[i].left <= 0);
     const engaged = current >= 0 && (!this.credited || people.some(p => p.left > 0));
     if (!v.companion?.picnic && !r.soon && !engaged && !visit && free(0) && free(1)) {
-      const n = nextPair(v, this.awayHour),
-        lead = r.round % 2;
       const lastMessage = t.notice;
-      if (invite(t, n, write)) {
+      const proposal = nextPair(v, this.awayHour);
+      if (invite(t, proposal, write)) {
+        const { lead, care, rest } = v.companion.session;
+        const n = care ?? proposal;
         r.round++;
         // Their growing attachment makes a quiet invitation more likely.
         r.soon = r.mode === 1 ? 55 : 124 - Math.round(closeness(v) * 0.35);
         for (let i = 0; i < 2; i++) {
-          people[i].reason = i === lead ? "主动邀请" : "接受邀请";
+          people[i].reason = i === lead
+            ? (rest ? "想让同伴歇一歇" : care !== undefined ? "想陪同伴做喜欢的事" : "主动邀请")
+            : "接受邀请";
           people[i].left = r.mode === 1 ? 72 : 48;
         }
         write(

@@ -1,7 +1,7 @@
 import { ironPot } from "./craft";
 import * as T from "three";
 import { placeTea } from "./upholstery";
-import { wings, posts } from "./layout";
+import { wings, posts, studioKeyboard } from "./layout";
 const V = (x, y, z) => new T.Vector3(x, y, z),
   pi = Math.PI;
 const ink = 0x303936,
@@ -77,7 +77,25 @@ export function furnish({
     p.name = name;
     const tint =
       key === "atelier" ? 0x4e6f6f : key === "matcha" ? 0x788353 : 0x384c65;
-    B(p, x, 0.065, z, 9.43, 0.32, d + 0.44, stone);
+    if (key === "matcha") {
+      // The north step overlaps the foundation by 22 cm. Recess only the
+      // stone beneath it to its underside (y=.14), keeping the base at -.095.
+      const shoulder = (9.43 - 2.85) / 2;
+      B(p, x, 0.065, z + 0.11, 9.43, 0.32, d + 0.22, stone);
+      const frontZ = z - d / 2 - 0.11;
+      for (const s of [-1, 1])
+        B(
+          p,
+          x + (s * (2.85 + shoulder)) / 2,
+          0.065,
+          frontZ,
+          shoulder,
+          0.32,
+          0.22,
+          stone,
+        );
+      B(p, x, 0.0225, frontZ, 2.85, 0.235, 0.22, stone);
+    } else B(p, x, 0.065, z, 9.43, 0.32, d + 0.44, stone);
     B(p, x, 0.24, z, 9.25, 0.08, d + 0.2, key === "hinoki" ? stone : oak);
     canopy(x, z, 10.72, d + 1.5, 4.05);
     B(roof, x, 3.95, z, 9.25, 0.17, d + 0.28, cedar);
@@ -176,14 +194,14 @@ export function furnish({
         greenery(p, b, 0.96, -8.65, 0.86);
         pendant(p, a, 0.28, -7.92, 3.44);
         // low drawing tablet, brass stylus, keyboard and jointed light
-        B(p, a, 1.15, -5.36, 0.88, 0.044, 0.39, ink);
+        B(p, a, 1.15, studioKeyboard.z, studioKeyboard.width, 0.044, studioKeyboard.depth, ink);
         for (let j = -4; j <= 4; j++)
           for (let k = 0; k < 3; k++)
             B(
               p,
               a + j * 0.087,
               1.18,
-              -5.46 + k * 0.1,
+              studioKeyboard.z + (k - 1) * 0.1,
               0.072,
               0.029,
               0.077,
@@ -246,14 +264,34 @@ export function furnish({
         for (let j = -2; j <= 2; j++) {
           const a = x + 1.72 * i,
             b = z + 1.5 * j;
-          B(p, a, 0.301, b, 1.72, 0.04, 1.5, 0x59654b);
+          // Split the binding at the same corners as the mat. Adjacent top
+          // edges then have identical end points, even when viewed edge-on.
+          const borderX = (1.72 - 1.65) / 2,
+            borderZ = (1.5 - 1.48) / 2;
+          for (const sign of [-1, 1]) {
+            const edgeX = a + (sign * (1.65 + borderX)) / 2;
+            B(p, edgeX, 0.304, b, borderX, 0.048, 1.48, 0x59654b);
+            const edgeZ = b + (sign * (1.48 + borderZ)) / 2;
+            B(p, a, 0.304, edgeZ, 1.65, 0.048, borderZ, 0x59654b);
+            for (const side of [-1, 1])
+              B(
+                p,
+                edgeX,
+                0.304,
+                b + (side * (1.48 + borderZ)) / 2,
+                borderX,
+                0.048,
+                borderZ,
+                0x59654b,
+              );
+          }
           L(
             p,
             a,
-            0.323,
+            0.304,
             b,
             1.65,
-            0.01,
+            0.048,
             1.48,
             (i + j) % 2 ? 0xd9c598 : 0xe6d6ad,
           );
@@ -406,19 +444,42 @@ export function furnish({
     [-9.5, -1.27, 23.4, 2.41],
     [-16, -2.98, 2.71, 1],
   ]) {
-    B(garden, x, 0.056, z, w, 0.152, d, oak);
     const along = w > d;
-    for (const s of [-1, 1])
-      B(
-        garden,
-        x + (along ? 0 : 1.16 * s),
-        0.126,
-        z + (along ? 1.16 * s : 0),
-        along ? w : 0.067,
-        0.035,
-        along ? 0.067 : d,
-        dark,
-      );
+    // Share endpoints across the whole T joint to avoid subpixel cracks.
+    // The perpendicular run used to overlap the main walk by 5 mm.
+    const trim = 0.067,
+      span = along ? d : w;
+    const inner = span - 2 * trim,
+      edge = (span - trim) / 2;
+    const cuts = along
+      ? x === 14.18
+        ? [
+            x - w / 2,
+            22 - span / 2,
+            22 - inner / 2,
+            22 + inner / 2,
+            22 + span / 2,
+            x + w / 2,
+          ]
+        : [x - w / 2, x + w / 2]
+      : [z - d / 2, z + d / 2 - 0.005];
+    for (let k = 1; k < cuts.length; k++) {
+      const mid = (cuts[k] + cuts[k - 1]) / 2,
+        length = cuts[k] - cuts[k - 1];
+      for (const s of [-1, 0, 1]) {
+        const width = s ? trim : inner;
+        B(
+          garden,
+          along ? mid : x + s * edge,
+          0.056,
+          along ? z + s * edge : mid,
+          along ? length : width,
+          0.152,
+          along ? width : length,
+          s ? dark : oak,
+        );
+      }
+    }
     if (d === 1) continue;
     B(high, x, 3.16, z, w + 0.24, 0.18, d + 0.22, ink);
     for (const s of [-1, 1])

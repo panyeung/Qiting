@@ -1,5 +1,6 @@
 import { defaultPets, validPets, type PetProfile } from "./pet-data";
 import { defaults, safeRoutine } from "./routine";
+import { seasonCycleSeconds } from "./season-cycle";
 import { validCompanion, type Companion } from "./companionship";
 import { householdOnHold, validHousehold, type Household } from "./household";
 import { validChronicle, type Chronicle } from "./chronicle";
@@ -92,6 +93,7 @@ function initialGarden() {
 export type State = ReturnType<typeof initialGarden> & {
   pets?: PetProfile[];
   fastRate?: number;
+  weatherClock?: number;
   chronicle?: Chronicle;
   household?: Household;
   companion?: Companion;
@@ -137,6 +139,8 @@ export function valid(v): v is State {
     [0, 1, 3, 6].includes(v.speed) &&
     (v.fastRate === undefined || (v.speed === 1 && faster.includes(v.fastRate))) &&
     idx(v.weather, 2) &&
+    (v.weatherClock === undefined || (Number.isFinite(v.weatherClock) &&
+      v.weatherClock >= 0 && v.weatherClock < seasonCycleSeconds)) &&
     idx(v.season, 4) &&
     Number.isInteger(v.hour) &&
     num(v.hour, -1, 23) &&

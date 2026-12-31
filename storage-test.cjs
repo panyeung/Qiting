@@ -87,14 +87,22 @@ async function check(mode) {
     }
     p.setDefaultTimeout(45000);
     const started = Date.now();
-    await p.goto("file://" + process.cwd() + "/index.html");
-    await p.waitForFunction(
-      () =>
-        !!window.MuseBridge &&
-        document.querySelectorAll("footer button").length === 7,
-      null,
-      { polling: 100 },
-    );
+    // With storage blocked, WebGL can draw several frames before load.
+    // Split the same two deadlines at DOMContentLoaded. Require both the
+    // full page and the usable garden before checking the drawing buffer.
+    await p.goto("file://" + process.cwd() + "/index.html", {
+      waitUntil: "domcontentloaded",
+    });
+    await Promise.all([
+      p.waitForLoadState("load"),
+      p.waitForFunction(
+        () =>
+          window.MuseBridge?.read().graphics.ready &&
+          document.querySelectorAll("footer button").length === 7,
+        null,
+        { polling: 100 },
+      ),
+    ]);
     const elapsed = Date.now() - started;
     await p.waitForTimeout(400);
     const state = await p.evaluate(() => {

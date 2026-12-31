@@ -1,5 +1,16 @@
+import { chooseCompany, inviteFromLetter, letterMarkup, markRead, unread } from "./garden-letter";
+import { dayPlanPanel, setDayPlan } from "./day-plan";
 import { version as release } from "../package.json";
 import { precipitation } from "./weather";
+import {
+  advanceSeasonCycle,
+  currentSeason,
+  cycleNote,
+  setFixedWeather,
+  setSeasonCycle,
+  syncSeason,
+} from "./season-cycle";
+import { pondLanterns } from "./pond-lanterns";
 import { lakeMirror } from "./pond-mirror";
 import { filmDialog } from "./film-dialog";
 import { storyboard } from "./storyboard";
@@ -19,14 +30,14 @@ import { savePhoto } from "./photo-album";
 import { mindPanel } from "./mind-panel";
 import { createKeepsakes } from "./keepsakes";
 import { deskSketch } from "./studio-prints";
-import { companionGlance } from "./companionship";
+import { poseResident } from "./garden-motion";
 import { Homecoming } from "./homecoming";
 import { tidyHousehold, setHouseholdFilming } from "./household";
 import { openCalendar, hasPrivateDates, withoutPrivateDates } from "./chronicle";
 import { exportGarden } from "./garden-export";
 import { Director, styles, delays } from "./camera/director";
 import { Lens } from "./camera/lens";
-import { Transition, Occlusion } from "./camera/spatial";
+import { Transition, Occlusion, type CameraSubject } from "./camera/spatial";
 import { Rig, save, read, clamp } from "./camera/rig";
 import { input } from "./camera/input";
 import { covered, wingAt } from "./layout";
@@ -43,7 +54,6 @@ import {
   room,
   lightingPlan,
   hourOf,
-  pairs,
   titles,
   nextPair,
 } from "./routine";
@@ -66,9 +76,8 @@ import {
   pendants,
   laundry,
 } from "./estate";
-import { actor, moves, lengths } from "./plush";
+import { actor, moves } from "./plush";
 import { studio } from "./stage";
-import { studioGlance } from "./studio-glance";
 import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
@@ -150,7 +159,13 @@ const sketches = [deskSketch(0), deskSketch(1)];
 const yard = createGardenPets(lawnObstacles);
 world.add(keepsakes.root, yard.group);
 scene.environment = probe();
-const outdoorLight = atmosphere(scene, garden, roof, cam, innerWidth < 680);
+const autoSubjects: CameraSubject[] = [];
+const residentSubjects = Array.from({ length: 2 }, () => ({
+  position: new T.Vector3(), clearance: 0.48,
+}));
+const outdoorLight = atmosphere(
+  scene, garden, roof, cam, innerWidth < 680, autoSubjects,
+);
 scene.environmentIntensity = 0.23;
 const projectFilm = projection(base);
 const control = new OrbitControls(cam, canvas);
@@ -246,6 +261,7 @@ function updateLights(at: { x: number; y: number; z: number }) {
 const details = homeDetails(lights),
   sound = new Soundscape();
 const weatherField = precipitation(scene, rand);
+const lanterns = pondLanterns(scene);
 const lakeShots = [
   { title: "池畔夕照", season: 1, weather: 0, hour: 17, shot: 16 },
   { title: "听雨望桥", season: 2, weather: 1, hour: 13, shot: 17 },
@@ -290,10 +306,11 @@ let island: ReturnType<typeof createIsland>,
   outdoors = false;
 let film: ReturnType<typeof filmDialog>;
 function resize() {
-  if (film?.busy() || !boot.hasViewport()) return;
+  if (film?.busy()) return;
+  display.resize();
+  if (!boot.hasViewport()) return;
   cam.aspect = innerWidth / innerHeight;
   cam.updateProjectionMatrix();
-  display.resize();
   display.suspend();
   if (outdoors) island.resize();
   else if (!view && !travel) home();
@@ -344,7 +361,7 @@ function rebuild() {
   furn.clear();
   if (travel) changed();
   items = v.items.map((t, i) => {
-    let m = furniture(kinds[t.k], t.col, travel?.plan.stair(t));
+    let m = furniture(kinds[t.k], t.col, travel?.plan.stair(t), t);
     m.position.set(
       t.x,
       ground(t.x, t.z, t.l) - (t.k === 6 ? 0.1 * t.size : 0),
@@ -384,7 +401,7 @@ function actors() {
       scene.add(line);
       lines.push(line);
     }
-    return { ...a, clock: 0, cycle: 0, gesture: -1 };
+    return { ...a, clock: 0, cycle: 0, gesture: -1, turn: 0, turnTime: 0 };
   });
   shadow();
 }
@@ -459,6 +476,7 @@ function dashboard() {
     choices(["中文","EN","日本語"], "lifeLanguage", languages.indexOf(language)) +
     btn(quiet ? say("开启问候","Greet me","挨拶オン") : say("安静模式","Quiet","静かに"), "quiet", 0, quiet) +
     "</div>";
+  if (section === 6) return toggles;
   return '<div class="subnav living-tabs">' + choices(labels,"dailyTab",section) + "</div>" + toggles;
 }
 function persistLiving() {
@@ -479,7 +497,7 @@ function dailySettings() {
       "会更常相约，优先考虑吃饭和休息。",
       "保留当前安排，直到你下达新指令。",
     ][r.mode] +
-    '</p><div id="wellbeing"></div><h3>全屋灯光</h3>' +
+    '</p><div id="dayPlan" class="gardenBook"></div><div id="wellbeing"></div><h3>全屋灯光</h3>' +
     choices(scenes, "scene", r.scene) +
     "<p>手动开关优先。到「时光」可以逐区调整。</p>" +
     btn("全部恢复感应", "resetLights") +
@@ -507,6 +525,9 @@ function audioSettings() {
 }
 function lifePanel() {
   return (
+    '<button id="openLetter" data-a="openLetter"><span>' +
+    local(language)("庭院来信","Garden letter","庭だより") +
+    '</span><span id="letterCount"></span> ↗</button>' +
     '<div class="join">' +
     choices(
       shared.map((a) => a[0]),
@@ -538,7 +559,9 @@ function life() {
   info.scrollTop = 0;
   info.innerHTML =
     '<button id="close" aria-label="关闭">×</button><h2>' +
-    local(language)("一起生活", "Life together", "ふたりの暮らし") + '</h2>' +
+    (section === 6 ? '<button id="letterBack" data-a="dailyTab" data-i="0">← '+
+      local(language)("一起生活","Life together","ふたりの暮らし")+'</button>' :
+      local(language)("一起生活", "Life together", "ふたりの暮らし")) + '</h2>' +
     dashboard() +
     [
       lifePanel,
@@ -547,6 +570,7 @@ function life() {
       () => '<div id="mindPanel"></div>',
       () => '<div id="chroniclePanel" class="gardenBook"></div>',
       () => '<div id="householdPanel" class="gardenBook"></div>',
+      () => '<div id="gardenLetter" class="gardenBook"></div>',
     ][section]();
   if (section === 4) mountChronicle($("#chroniclePanel"), v, language, persistLiving, writable ? slot : null);
   if ($("#volume"))
@@ -557,7 +581,44 @@ function life() {
   $("#close").onclick = () => show(-1);
   refreshHud();
 }
+function letterHeld() {
+  return readingSlot || replacing || takingPicture() || editing || placing || outdoors;
+}
+let lastLetter = "";
 function refreshHud() {
+  const count = $("#letterCount");
+  if (count) {
+    const n = unread(v).length;
+    const label = n ? String(n) : "";
+    if (count.textContent !== label) count.textContent = label;
+  }
+  const letter = $("#gardenLetter");
+  if (letter && panel === 7) {
+    const html = letterMarkup(travel, language, letterHeld());
+    if (lastLetter !== html || !letter.firstChild) {
+      const active = document.activeElement as HTMLElement;
+      const action = letter.contains(active) && active.dataset.a;
+      letter.innerHTML = lastLetter = html;
+      if (action) {
+        const match = Array.from(letter.querySelectorAll("button")).find(b =>
+          b.dataset.a === action && b.dataset.i === active.dataset.i);
+        match?.focus({ preventScroll: true });
+      }
+    }
+  }
+  const plan = $("#dayPlan");
+  if (plan && panel === 7) {
+    const html = dayPlanPanel(v, language, hourOf(v));
+    if (lastPlan !== html || !plan.firstChild) {
+      plan.innerHTML = html;
+      lastPlan = html;
+    }
+  }
+  if (panel === 4 && v.weatherClock !== undefined) {
+    const note = $("#seasonOutlook");
+    const text = cycleNote(v, language, takingPicture());
+    if (note && note.textContent !== text) note.textContent = text;
+  }
   const homePanel = $("#householdPanel");
   if (homePanel && panel === 7) mountHousehold(homePanel, v, language, persistLiving, travel);
   if ($("#mindPanel")) {
@@ -813,7 +874,8 @@ function climate() {
     h = v.hour < 0 ? date.getHours() : v.hour,
     night = h < 6 || h >= 19,
     late = h >= 16 && h < 19,
-    season = v.season || Math.floor(((date.getMonth() + 10) % 12) / 3) + 1;
+    season = currentSeason(v, date);
+  lanterns(v, 0);
   document.body.classList.toggle("night", night);
   scene.environmentIntensity = night ? 0.12 : late ? 0.18 : 0.23;
   sky.intensity = night ? 0.79 : v.weather === 1 ? 1.15 : late ? 1.12 : 1.49;
@@ -1010,7 +1072,14 @@ function show(n) {
           [-1, 7, 13, 17, 21].indexOf(v.hour),
         ) +
         "<hr>" +
-        choices(["晴", "雨", "雪"], "weather", v.weather) +
+        choices(["晴", "雨", "雪"], "weather", v.weatherClock === undefined ? v.weather : -1) +
+        btn(local(language)("天气轮转", "Weather cycle", "天気の移り変わり"),
+          "seasonCycle", 0, v.weatherClock !== undefined) +
+        '<p id="seasonOutlook" style="white-space:pre-line">' +
+        cycleNote(v, language, takingPicture()) + "</p>" +
+        (v.weatherClock === undefined ? "" :
+          btn(local(language)("去桥边", "View pond", "橋のそばへ"), "festivalView") +
+          btn(local(language)("固定当前天气", "Hold weather", "今の天気に固定"), "holdWeather")) +
         "<hr>" +
         choices(["自动", "春", "夏", "秋", "冬"], "season", v.season) +
         "<hr>湖光入室 · 切换机位、季节和天气<br>" +
@@ -1255,7 +1324,7 @@ document.addEventListener("click", async (e) => {
     const shot = lakeShots[i];
     v.hour = shot.hour;
     v.season = shot.season;
-    v.weather = shot.weather;
+    setFixedWeather(v, shot.weather);
     tour(shot.shot);
     climate();
     store();
@@ -1285,6 +1354,54 @@ document.addEventListener("click", async (e) => {
       if (!Number.isInteger(i) || i < 0 || i > 5) return;
       section = i;
       return life();
+    case "openLetter":
+      section = 6;
+      return life();
+    case "letterSky":
+      return show(4);
+    case "letterBook":
+    case "letterHome":
+      section = a === "letterBook" ? 4 : 5;
+      life();
+      if (section === 5) {
+        const project = document.querySelector<HTMLDetailsElement>("#householdPanel details[data-project]");
+        if (project) {
+          project.open = true;
+          project.scrollIntoView({block:"nearest"});
+        }
+      }
+      return;
+    case "company":
+    case "readLetter":
+      if (panel !== 7 || section !== 6 || readingSlot || replacing) return;
+      if (a === "readLetter") markRead(v);
+      else if (!chooseCompany(v,i)) return;
+      persistLiving();
+      refreshHud();
+      return;
+    case "letterInvite":
+      if (panel !== 7 || section !== 6) return;
+      if (!inviteFromLetter(travel,i,letterHeld())) {
+        refreshHud();
+        toast(local(language)("暂时无法出发，请看看新安排和路线。","Check the latest plan and route.","予定と道順をご確認ください。"));
+        return;
+      }
+      show(-1);
+      persistLiving();
+      return follow(0,true);
+    case "seeFriend":
+      if (section === 6 && panel === 7 && (i === 0 || i === 1) && !letterHeld()) {
+        show(-1);
+        follow(i);
+      }
+      return;
+    case "planRhythm":
+      if (panel === 7 && section === 1 && setDayPlan(v, Math.floor(i / 4), i % 4)) {
+        persistLiving();
+        refreshHud();
+        $("#dayPlan [data-i='" + i + "']")?.focus({ preventScroll: true });
+      }
+      return;
     case "rhythm":
       setMode(i);
       return life();
@@ -1518,11 +1635,19 @@ document.addEventListener("click", async (e) => {
     case "mode":
       mode = i;
       return show(i === 2 ? 3 : 2);
+    case "festivalView":
+      tour(17);
+      return show(-1);
+    case "seasonCycle":
+    case "holdWeather":
+      setSeasonCycle(v, a === "seasonCycle" && v.weatherClock === undefined);
+      break;
     case "weather":
-      v.weather = i;
+      setFixedWeather(v, i);
       break;
     case "season":
       v.season = i;
+      syncSeason(v);
       break;
     case "hour":
       v.hour = [-1, 7, 13, 17, 21][i];
@@ -2406,8 +2531,13 @@ function enter(i: number, id = who, both = false, reset = false, exact = null) {
   levelsIf(p?.floor ?? 0);
   if (i === 1) {
     rig.lift = 0.84;
-    rig.theta = 0.05;
-    rig.el = 0.36;
+    // The longer portrait follow crosses the maple in front of the studio.
+    // Frame both desks just below its canopy. Saved poses still win below.
+    const studio = both && cam.aspect < .78 && travel.walkers.every(
+      w => (w.target ?? w.active)?.key.startsWith("atelier"),
+    );
+    rig.theta = studio ? .17 : .05;
+    rig.el = studio ? .21 : .36;
     rig.radius = 7.9 * Math.max(1, 0.77 / cam.aspect);
     keepFocus = true;
   }
@@ -2633,7 +2763,7 @@ function renderRig(dt) {
     view === 1 || (view === 0 && rig.radius < 45)
       ? [base, upper, walls, roof, eaves, garden, ...items]
       : [];
-  cover.update(cam, rig.center, roots, dt, view);
+  cover.update(cam, rig.center, roots, dt, view, autoSubjects);
 }
 
 window.addEventListener("pagehide", remember);
@@ -2877,6 +3007,7 @@ $("#move").onpointerdown = (e) => {
 };
 $("#move").onpointerup = $("#move").onpointercancel = () => keys.clear();
 let nextHud = 0,
+  lastPlan = "",
   lastThought = "";
 let last = performance.now(),
   elapsed = 0,
@@ -3025,7 +3156,13 @@ function drawWorld(now: number) {
     statusLine();
   }
   folk.forEach((a, i) => (travel.walkers[i].hold = a.gesture >= 0));
+  const beforeTick = v.mind.elapsed;
   travel.tick(real, openness);
+  if (v.weatherClock !== undefined) {
+    const held = filming || editing || placing;
+    if (advanceSeasonCycle(v, v.mind.elapsed - beforeTick, held, date)) climate();
+    lanterns(v, held || !v.speed || v.routine.mode === 2 ? 0 : dt);
+  }
   keepsakes.update(v);
   yard.tick(real, editing || placing ? 0 : rate(v), travel.walkers.map(w => w.actual), cam, !budget.tier);
   travel.walkers.forEach((w, i) => sketches[i](items, w, travel.rhythm.elapsed[i]));
@@ -3039,58 +3176,9 @@ function drawWorld(now: number) {
     travel.notice = "";
   }
   folk.forEach((a, i) => {
-    let w = travel.walkers[i],
-      u = a.p.position,
-      q = w.actual;
-    u.set(q.x, q.y, q.z);
-    a.p.rotation.y = w.heading;
+    poseResident(a, travel, i, real, time);
+    const w = travel.walkers[i], u = a.p.position;
     a.p.visible = !(floor === 1 && u.y > 3.2);
-    let k = a.gesture >= 0 ? a.gesture : w.walk ? 1 : 0;
-    if (a.cycle !== k) {
-      a.cycle = k;
-      a.clock = 0;
-    }
-    a.clock += Math.min(real, 0.16);
-    a.follow.update(dt, w.heading, covered(u.x, u.z) ? 0 : v.weather);
-    a.pose(
-      k,
-      k === 1 && a.gesture < 0 ? (w.stride / 0.78) % 1 : a.clock % lengths[k],
-      k === 1 ? T.MathUtils.smoothstep(a.clock, 0, 0.15) : 1,
-      true,
-    );
-    let co = Math.cos(w.heading),
-      si = Math.sin(w.heading);
-    const carrying = i === 1 && w.walk && !w.active && !w.manual && !w.hold && !filming &&
-      v.household?.plan === "gathering" && v.household.stock.wood > 0;
-    a.contact(
-      carrying ? "carry" : w.active?.mode || "",
-      carrying ? 1 : w.blend,
-      time + i * 0.36,
-      (x, z) => {
-        let px = w.pos.x + co * x + si * z,
-          pz = w.pos.z - si * x + co * z;
-        return (
-          travel.plan.height(
-            point(px, pz, +(w.pos.l && !stairs(px, pz))),
-            true,
-          ) - travel.plan.height(w.pos)
-        );
-      },
-      w.walk,
-    );
-    const joint = travel.rhythm.joint;
-    if ([0, 1, 2, 3].includes(joint) && !w.hold) {
-      const cycle = (travel.rhythm.jointTime + 11.2 - i * 0.55) % 12;
-      const turn = cycle < 4 ? Math.pow(Math.sin((Math.PI * cycle) / 4), 2) : 0;
-      a.glance((i ? -1 : 1) * (joint === 0 ? 1 : -1) * turn, cycle);
-    } else if (joint < 0 && !filming && !w.hold) {
-      const turn = companionGlance(travel, i);
-      if (turn) a.glance(turn, v.companion?.session?.elapsed ?? 0);
-    } else if (pairs[joint] === "atelier") {
-      const turn = studioGlance(travel, i, filming);
-      if (turn) a.glance(turn, travel.rhythm.jointTime);
-    }
-    if (a.gesture >= 0 && a.clock >= lengths[k]) a.gesture = -1;
     for (let f of a.fuzz)
       f.visible = view === 1 || cam.position.distanceTo(u) < 18;
     let line = lines[i];
@@ -3118,7 +3206,7 @@ function drawWorld(now: number) {
   outdoorLight(
     time,
     dt,
-    v.season || Math.floor(((new Date().getMonth() + 10) % 12) / 3) + 1,
+    currentSeason(v, date),
     v.hour < 0 ? new Date().getHours() : v.hour,
     v.weather,
     sun.position,
@@ -3144,7 +3232,20 @@ function drawWorld(now: number) {
   });
   weatherField.tick(time, budget.tier);
   direct(now, dt);
+  autoSubjects.length = 0;
   if (!locked && !(director.active && director.style === 3)) {
+    if (director.active && view === 1 && !pinned) {
+      for (let i = 0; i < folk.length; i++) {
+        if (!paired && who !== i) continue;
+        const subject = residentSubjects[i];
+        const activity = travel.walkers[i].active;
+        subject.position.copy(folk[i].p.position);
+        subject.position.y += activity?.mode === "lie" ? 0.3 : 0.9;
+        // The work light and the drawing tablet share a mesh with the chair.
+        subject.clearance = activity?.key.startsWith("atelier") ? 1.8 : 0.48;
+        autoSubjects.push(subject);
+      }
+    }
     renderRig(dt);
     if (
       !Number.isFinite(cam.position.length()) ||
@@ -3367,23 +3468,22 @@ async function init() {
     if (!document.hidden) store();
   }, 15000);
   onpagehide = () => store();
-  // A history restoration can return with an evicted drawing buffer even when
-  // the window dimensions did not change and no visibility event followed.
-  window.addEventListener("pageshow", (event) => {
-    if (!event.persisted || film.busy()) return;
+  // A suspended WebView can miss resize events. Restoring from history
+  // can also evict the buffer without changing the size or visibility.
+  function resumeDisplay() {
+    if (film.busy()) return; // the encoder restores the viewport on exit
     last = performance.now();
     stillStamp = "";
     resize();
     display.recheck();
+  }
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) resumeDisplay();
   });
   let hidden = 0;
   document.onvisibilitychange = () => {
-    if (!document.hidden) {
-      last = performance.now();
-      stillStamp = "";
-      display.recheck();
-    }
-    display.suspend();
+    if (document.hidden) display.suspend();
+    else resumeDisplay();
     sound.hide(document.hidden);
     if (document.hidden) {
       hidden ||= Date.now();

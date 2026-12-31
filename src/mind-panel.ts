@@ -1,4 +1,4 @@
-import { companionActivity, companionStories, companionSummary } from "./companionship";
+import { careSummary, companionActivity, companionStories, companionSummary } from "./companionship";
 import { local, vocabulary, type Language } from "./language";
 import type { State } from "./life";
 import type { Travel } from "./travel";
@@ -19,6 +19,7 @@ const style = `<style>
 #mindPanel article span{border:1px solid #754d3129;padding:2px 7px;border-radius:12px}
 #mindPanel article p{font-size:14px;color:inherit;margin:7px 0}
 #mindPanel article div:last-child{font-size:12px;opacity:.88}
+#mindPanel .m-care{border-left:3px solid #efcc8a;padding-left:9px;margin-top:9px;line-height:1.7}
 #mindPanel .m-memo{padding:8px 0;border-bottom:1px solid #24463818;font-size:12px}
 #mindPanel .m-memo span{color:#6b756a;font-variant-numeric:tabular-nums;white-space:nowrap}
 #mindPanel .m-away{background:#e5eee1;padding:10px 13px;border-radius:12px;margin-top:8px;color:#365443}
@@ -55,6 +56,13 @@ export function mindPanel(v: State, travel: Travel, lang: Language = "zh") {
     const k = kindOf(activity);
     const label = k < 0 ? (w.route.length ? say("散步中","Walking","散歩中") : say("歇一会儿","Resting","休憩中")) :
       (w.target ? say("想去","Next · ","これから · ") : say("正在","Now · ","今 · ")) + hobbies[k];
+    const p = v.people[i];
+    const mood = p.energy < 30 ? say("困了", "Sleepy", "眠い") :
+      v.routine.hunger[i] > 60 ? say("饿了", "Hungry", "お腹がすいた") :
+      p.fun < 42 ? say("有点低落", "Feeling low", "少し寂しい") :
+      p.energy < 51 ? say("有点累", "A little tired", "少し疲れた") :
+      p.fun >= 75 ? say("兴高采烈", "Cheerful", "ご機嫌") :
+      say("心情平和", "Relaxed", "穏やか");
     const trait = say(character[i], i ? "Curious" : "Observant", i ? "好奇心旺盛" : "観察好き");
     const likes = count ? say("常选","Often picks ","よく選ぶ · ") : say("喜欢","Likes ","好きなこと · ");
     const topic = k >= 0 ? k : v.people[i].energy < 30 ? 5 : v.routine.hunger[i] > 60 ? 1 : best;
@@ -63,7 +71,7 @@ export function mindPanel(v: State, travel: Travel, lang: Language = "zh") {
     return `<article>
       <div class="m-line">${face(i)}<b>${names[i]}</b><span>${trait}</span></div>
       <p>${words}</p>
-      <div>${label}　·　${likes}${hobbies[best]}${count ? " " + count + say(" 次"," times","回") : ""}</div>
+      <div>${mood}　·　${label}　·　${likes}${hobbies[best]}${count ? " " + count + say(" 次"," times","回") : ""}</div>
     </article>`;
   }).join("");
   const entries = m.diary.slice(0, 8).map(e => {
@@ -79,7 +87,8 @@ export function mindPanel(v: State, travel: Travel, lang: Language = "zh") {
     `While away · ${span} simulated · ${recap.events} shared memories`,
     `留守中の${span} · ふたりの思い出 ${recap.events}件`) + '</div>' : "";
   const garden = [say("待萌发","Dormant","種"),say("发芽","Sprouts","発芽"),say("含苞","Buds","つぼみ"),say("盛开","In bloom","満開")];
-  const news = [companionSummary(v, lang), ...companionStories(v, lang)].filter(Boolean);
+  const care = careSummary(v, lang);
+  const news = [v.companion?.session?.care === undefined && companionSummary(v, lang), ...companionStories(v, lang)].filter(Boolean);
   const h = v.household;
   if (h) {
     news.push(say("Mochi 的花木和茶树", "Mochi’s flowers and tea", "Mochi の花とお茶") + " · " + h.growth + "/3");
@@ -95,6 +104,7 @@ export function mindPanel(v: State, travel: Travel, lang: Language = "zh") {
     <div class="m-line"><b>${relation}</b><span>${say("亲密度","Bond","親密度")}　${bond} / 100</span></div>
     <div class="m-track"><i style="width:${bond}%"></i></div>
     <div>${say("共同回忆","Memories","思い出")} ${total}${say(" 次","","件")}　·　${say("花圃","Garden","花畑")} ${garden[v.islandGarden || 0]}</div>
+    ${care ? '<div class="m-care">' + care + '</div>' : ""}
   </div>${portraits}${away}
   ${news.map(line => '<div class="m-memo">'+line+'</div>').join("")}
   <h3>${say("生活手记","Journal","日記")}</h3>
