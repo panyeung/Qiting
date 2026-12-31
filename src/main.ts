@@ -285,10 +285,11 @@ let island: ReturnType<typeof createIsland>,
   outdoors = false;
 let film: ReturnType<typeof filmDialog>;
 function resize() {
-  if (film?.busy() || !boot.hasViewport()) return;
+  if (film?.busy()) return;
+  display.resize();
+  if (!boot.hasViewport()) return;
   cam.aspect = innerWidth / innerHeight;
   cam.updateProjectionMatrix();
-  display.resize();
   display.suspend();
   if (outdoors) island.resize();
   else if (!view && !travel) home();
@@ -3224,23 +3225,22 @@ async function init() {
     if (!document.hidden) store();
   }, 15000);
   onpagehide = () => store();
-  // A history restoration can return with an evicted drawing buffer even when
-  // the window dimensions did not change and no visibility event followed.
-  window.addEventListener("pageshow", (event) => {
-    if (!event.persisted || film.busy()) return;
+  // A suspended WebView can miss resize events. Restoring from history
+  // can also evict the buffer without changing the size or visibility.
+  function resumeDisplay() {
+    if (film.busy()) return; // the encoder restores the viewport on exit
     last = performance.now();
     stillStamp = "";
     resize();
     display.recheck();
+  }
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) resumeDisplay();
   });
   let hidden = 0;
   document.onvisibilitychange = () => {
-    if (!document.hidden) {
-      last = performance.now();
-      stillStamp = "";
-      display.recheck();
-    }
-    display.suspend();
+    if (document.hidden) display.suspend();
+    else resumeDisplay();
     sound.hide(document.hidden);
     if (document.hidden) {
       hidden ||= Date.now();

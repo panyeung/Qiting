@@ -1,5 +1,7 @@
 # 栖庭 5.0 预览 · 栖庭世界
 
+**5.0.0-preview.3** 修复「四季映画」和「双人剧场」暂停后快速旋屏导致的空白画面。从后台回来时重新匹配画布尺寸，保持原来的暂停位置。页面被宿主收起时，暂缓显示恢复超时提示。真机检查步骤见 [CAMERA.md](CAMERA.md)。
+
 **5.0.0-preview.2** 调整了三处日常动作。工作室里，一人提前起身时，另一人会慢慢收回视线。品茶时可以捧着茶碗回应同伴。经过熟睡同伴身边时，自动行走的步子更轻，脚步声也会随之减弱。沿用版本 3 存档。
 
 [4.4 到 5.0 的七个版本、存档注意事项和连续升级测试](docs/MILESTONES.md)。本分支同时保留可单独构建的五个中间版本。
@@ -87,6 +89,10 @@ npm run check
 ```
 
 设置环境变量 CHROME 指向 Chromium 后可继续运行 npm test、npm run smoke、npm run qa:living、npm run qa:lake、npm run qa:acting、npm run qa:film、npm run qa:display、npm run qa:seasons 和 npm run qa:preview。用 node island-photo-test.cjs 测试刚进海岛立即拍照。软件渲染环境请逐项执行，避免同时启动多组 4K 拍摄。运行结果见 [TEST_REPORT.md](TEST_REPORT.md)。构建后可直接打开 index.html。用静态站点预览时只提供 dist 目录。请将备份服务和个人存档保留在站点目录之外。
+
+### 复核画面恢复
+
+构建并设置 `CHROME` 后，运行 `node viewport-recovery-test.cjs`，再加 `--safe` 复核轻量启动。脚本在两次绘制之间切换横竖屏，模拟后台遗漏尺寸通知、宿主收起和历史页恢复，检查实际画布、分镜时间和重试入口。普通启动用例已纳入 `npm run qa:display`。离线运行不需要用户的庭院或照片。
 
 ### 复核居民动作
 
