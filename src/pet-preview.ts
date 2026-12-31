@@ -89,7 +89,8 @@ pets.forEach((p) => {
 let angle = 0,
   goal = 0,
   mode = "stand",
-  path = 0,
+  path = Math.atan2(-0.08, 0.465),
+  radius = Math.hypot(0.465, 0.08),
   backlit = false;
 const output = document.querySelector("output")!;
 function choose(name: string, value: string) {
@@ -182,31 +183,31 @@ export function advance(dt: number) {
   const running = mode === "walk" || mode === "trot";
   const blend = 1 - Math.exp(-dt * 6);
   angle += (goal - angle) * blend;
-  if (running) path += dt * (mode === "walk" ? 0.82 : 1.55);
-  else path += Math.atan2(-sin(path), cos(path)) * Math.min(1, dt * 3);
-  const r = running ? 0.71 : 0.465;
+  // Both animals stay on opposite sides of a common circle. Ease the
+  // angle, not Cartesian positions, so stopping cannot cut across the other pet.
   const side = sin(angle) * Math.max(0, 1 - Math.max(0, -cos(angle)) * 2);
+  const offset = -side * 0.51 - 0.08;
+  const home = Math.atan2(offset, 0.465);
+  const delta = Math.atan2(sin(home - path), cos(home - path));
+  if (running) path += dt * (mode === "walk" ? 0.82 : 1.55);
+  else path += T.MathUtils.clamp(delta * blend, -1.85 * dt, 1.85 * dt);
+  const circling = running || Math.abs(delta) > 0.35;
+  const targetRadius = circling ? 0.71 : Math.hypot(0.465, offset);
+  radius += (targetRadius - radius) * blend;
   pets.forEach((p, i) => {
     const sign = i ? 1 : -1;
-    const a = path;
-    // Stagger the two subjects for a readable side view.
-    const x = sign * r * cos(a),
-      z =
-        sign * r * sin(a) +
-        (running ? 0 : sign * (-side * 0.51) + (i ? -0.08 : 0.08));
-    const yaw = running ? (i ? -a : PI - a) : -sign * 0.14;
+    const yaw = circling ? (i ? -path : PI - path) : -sign * 0.14;
     const o = p.root;
-    o.position.x += (x - o.position.x) * blend;
-    o.position.z += (z - o.position.z) * blend;
+    o.position.set(sign * radius * cos(path), 0, sign * radius * sin(path));
     const gap = yaw - o.rotation.y;
     o.rotation.y += Math.atan2(sin(gap), cos(gap)) * blend;
     p.update(dt, running ? "stand" : (mode as PetPose), innerHeight * 0.51);
     p.legs.forEach((l) => (shadows.get(l.paw)!.visible = l.swing === 1));
   });
-  const span = running ? 5.5 : 3.91 + 1.74 * Math.abs(sin(angle));
+  const span = circling ? 5.5 : 3.91 + 1.74 * Math.abs(sin(angle));
   const d = Math.max(
     (innerHeight < 510 ? 3.96 : 4.22) +
-      (running ? 0.94 : 0.34 * Math.abs(sin(angle))),
+      (circling ? 0.94 : 0.34 * Math.abs(sin(angle))),
     span / camera.aspect,
   );
   const elevation = 0.23;
@@ -217,6 +218,7 @@ export function advance(dt: number) {
     d * cos(angle) * cos(elevation),
   );
   camera.lookAt(0, center, 0);
+  return pets[0].root.position.distanceTo(pets[1].root.position);
 }
 export function draw() {
   renderer.render(scene, camera);
