@@ -22,6 +22,13 @@ async function test(browser, local) {
         return put.call(this, key, data);
       };
     } else {
+      const add = IDBObjectStore.prototype.add;
+      IDBObjectStore.prototype.add = function(value,key) {
+        const req = add.call(this,value,key);
+        if(key === window.failKey)
+          req.addEventListener("success",()=>this.transaction.abort());
+        return req;
+      };
       const put = IDBObjectStore.prototype.put;
       IDBObjectStore.prototype.put = function (value, key) {
         const req = put.call(this, value, key);
@@ -95,6 +102,9 @@ async function test(browser, local) {
   await action("save");
   const pinned = await read(421);
   assert.equal(pinned.season, 3);
+  assert.deepEqual(pinned.pets.map(p=>p.id), ["mikan","kuri"]);
+  assert.deepEqual(pinned.pets, before.pets);
+  assert.equal(await p.evaluate(()=>"pets" in MuseBridge.read()), false);
   assert.deepEqual(pinned.people.map((q) => q.name), ["Mochi", "Pochi"]);
   assert.deepEqual((await read(401)).items, before.items);
   assert.equal(await read(411), null);
@@ -182,6 +192,42 @@ async function test(browser, local) {
   assert.equal(await p.locator("[data-checkpoint=retry]").isVisible(), true);
   assert.equal(await p.locator("[data-checkpoint=save]").isVisible(), false);
   assert.deepEqual(await read(423), { version: 3, people: [] });
+  // Exercise real slot reads. A failed migration backup must not replace
+  // the active scene or change either the old garden or its manual pin.
+  const legacy = structuredClone(pinned);
+  delete legacy.pets;
+  await p.evaluate(row=>setRow(402,row),legacy);
+  await p.evaluate(()=>window.failKey=432);
+  const secondSlot = '[data-a=slot][data-i="1"]';
+  await click(secondSlot);
+  assert.deepEqual(await read(402),legacy);
+  assert.equal(await read(432),null);
+  await p.evaluate(()=>window.failKey=null);
+  await click(secondSlot);
+  assert.deepEqual(await read(432),legacy);
+  assert.deepEqual((await read(402)).pets,pinned.pets);
+  const count = () => p.evaluate(()=>MuseBridge.read().petStatus.length);
+  assert.equal(await count(),2);
+  await p.evaluate(row=>setRow(401,row),{...pinned,pets:[]});
+  await menu(6);
+  await click('[data-a=slot][data-i="0"]');
+  assert.equal(await count(),0);
+  await menu(6);
+  await action("restore");
+  assert.equal(await count(),2);
+  assert.deepEqual((await read(411)).pets,[]);
+  await menu(6);
+  await click("[data-a=backup]");
+  assert.equal(await count(),0);
+  const bad = {...pinned,pets:[pinned.pets[0],pinned.pets[0]]};
+  await p.evaluate(row=>setRow(403,row),bad);
+  await menu(6);
+  await click('[data-a=slot][data-i="2"]');
+  assert.equal(await count(),0);
+  assert.deepEqual(await read(403),bad);
+  await click(secondSlot);
+  assert.equal(await count(),2);
+  assert.deepEqual(await read(432),legacy);
   assert.deepEqual(errors, []);
   await p.context().close();
   console.log(local ? "localStorage" : "IndexedDB", "manual checkpoint, cancel, failed writes, export, restore, undo and independent slots OK");

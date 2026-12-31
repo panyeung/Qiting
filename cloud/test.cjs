@@ -56,6 +56,7 @@ async function test() {
     assert.equal((await send(json,"PUT","{}")).status,422);
     assert.equal((await send(json,"PUT","x".repeat(1000001))).status,413);
     assert.match(await run(first,true),/已上传/);
+    assert.equal("pets" in (await (await send(auth)).json()),false);
     await assert.rejects(run(other,true),/已有更新/);
     let decisions = 0;
     await run(other,false,()=>++decisions === 1);
